@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Registro de casos — Forms Demo</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #dbe2ea;
+      --accent: #0f4c81;
+      --accent-hover: #0b3961;
+      --ok-bg: #ecfdf5;
+      --ok-text: #065f46;
+      --err-bg: #fef2f2;
+      --err-text: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.4rem; }
+    .sub { margin: 0 0 20px; color: var(--muted); font-size: 0.92rem; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 6px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      background: #fff;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: 2px solid rgba(15, 76, 129, 0.2);
+      border-color: var(--accent);
+    }
+    textarea { min-height: 96px; resize: vertical; }
+    .actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 18px;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 11px 18px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .link { color: var(--accent); text-decoration: none; font-size: 0.9rem; font-weight: 600; }
+    .estado {
+      margin-top: 16px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .estado.ok { display: block; background: var(--ok-bg); color: var(--ok-text); }
+    .estado.err { display: block; background: var(--err-bg); color: var(--err-text); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Nuevo registro</h1>
+    <p class="sub">Envía datos a la API local para clasificarlos en el dashboard.</p>
+
+    <form id="form-demo">
+      <div class="field">
+        <label for="nombre">Nombre</label>
+        <input id="nombre" name="nombre" type="text" required placeholder="Ej. Santiago" />
+      </div>
+
+      <div class="field">
+        <label for="categoria">Categoría</label>
+        <select id="categoria" name="categoria" required>
+          <option value="Soporte">Soporte</option>
+          <option value="Ventas">Ventas</option>
+          <option value="Técnico">Técnico</option>
+          <option value="General">General</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="detalle">Detalle</label>
+        <textarea id="detalle" name="detalle" placeholder="Describe el caso o solicitud..."></textarea>
+      </div>
+
+      <div class="actions">
+        <button id="btn-enviar" type="submit">Guardar caso</button>
+        <a class="link" href="./dashboard.html">Ver dashboard →</a>
+      </div>
+    </form>
+
+    <div id="estado" class="estado" role="status"></div>
+  </main>
+
+  <script>
+    const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
+  ? "http://127.0.0.1:3000"
+  : "https://TU-SERVICIO.onrender.com"; // cámbialo cuando Render te dé la URL
+    const form = document.getElementById("form-demo");
+    const btn = document.getElementById("btn-enviar");
+    const estado = document.getElementById("estado");
+
+    function mostrarEstado(mensaje, tipo) {
+      estado.textContent = mensaje;
+      estado.className = `estado ${tipo}`;
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      btn.disabled = true;
+      mostrarEstado("Enviando...", "ok");
+
+      const payload = Object.fromEntries(new FormData(form).entries());
+
+      try {
+        const res = await fetch(`${API_URL}/api/respuestas`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+        form.reset();
+        mostrarEstado(`Guardado con ID ${data.id.slice(0, 8)} en "${data.categoria}".`, "ok");
+      } catch (err) {
+        mostrarEstado(`No se pudo guardar: ${err.message}`, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

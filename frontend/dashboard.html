@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard clasificado — Forms Demo</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #dbe2ea;
+      --accent: #0f4c81;
+      --pill: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .topbar {
+      max-width: 1200px;
+      margin: 0 auto 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    h1 { margin: 0; font-size: 1.45rem; }
+    .meta { color: var(--muted); font-size: 0.88rem; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    input[type="search"], button, .btn-link {
+      padding: 9px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+      text-decoration: none;
+    }
+    button, .btn-link.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .grid {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 16px;
+    }
+    .columna {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .col-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .col-header h2 { margin: 0; font-size: 1.05rem; }
+    .badge {
+      background: var(--pill);
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    .item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      background: #fafbfd;
+    }
+    .item:last-child { margin-bottom: 0; }
+    .item-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+    .fecha { color: var(--muted); font-size: 0.78rem; font-weight: 400; }
+    .detalle { margin: 6px 0 0; font-size: 0.9rem; color: #334155; white-space: pre-wrap; }
+    .vacio { max-width: 1200px; margin: 0 auto; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Casos clasificados</h1>
+      <div id="meta" class="meta">Esperando datos...</div>
+    </div>
+    <div class="controls">
+      <input id="buscador" type="search" placeholder="Buscar por nombre o detalle..." />
+      <button id="btn-refrescar" type="button">Actualizar</button>
+      <a class="btn-link" id="btn-export" href="#">Exportar .xlsx</a>
+      <a class="btn-link primary" href="./form.html">+ Nuevo caso</a>
+    </div>
+  </header>
+
+  <main id="tablero" class="grid"></main>
+
+  <script>
+    const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
+  ? "http://127.0.0.1:3000"
+  : "https://TU-SERVICIO.onrender.com"; // cámbialo cuando Render te dé la URL
+  document.getElementById("btn-export").href = `${API_URL}/api/export.xlsx`;
+    let ultimoPayload = {};
+
+    function escapar(texto) {
+      const div = document.createElement("div");
+      div.textContent = texto ?? "";
+      return div.innerHTML;
+    }
+
+    function formatearFecha(iso) {
+      if (!iso) return "";
+      const fecha = new Date(iso);
+      return Number.isNaN(fecha.getTime()) ? iso : fecha.toLocaleString("es-CO");
+    }
+
+    function renderizar() {
+      const filtro = document.getElementById("buscador").value.trim().toLowerCase();
+      const tablero = document.getElementById("tablero");
+      const categorias = Object.keys(ultimoPayload);
+
+      let totalVisible = 0;
+      const columnasHtml = categorias.map((categoria) => {
+        const items = (ultimoPayload[categoria] || []).filter((item) => {
+          if (!filtro) return true;
+          const texto = `${item.nombre ?? ""} ${item.detalle ?? ""} ${categoria}`.toLowerCase();
+          return texto.includes(filtro);
+        });
+
+        totalVisible += items.length;
+
+        const tarjetas = items.length
+          ? items.map((item) => `
+              <article class="item">
+                <div class="item-top">
+                  <span>${escapar(item.nombre || "Sin nombre")}</span>
+                  <span class="fecha">${escapar(formatearFecha(item.creadoEn))}</span>
+                </div>
+                <p class="detalle">${escapar(item.detalle || "Sin detalle")}</p>
+              </article>
+            `).join("")
+          : `<p class="detalle">Sin coincidencias en esta categoría.</p>`;
+
+        return `
+          <section class="columna">
+            <div class="col-header">
+              <h2>${escapar(categoria)}</h2>
+              <span class="badge">${items.length}</span>
+            </div>
+            ${tarjetas}
+          </section>
+        `;
+      }).join("");
+
+      if (!categorias.length) {
+        tablero.innerHTML = `<p class="vacio">Aún no hay registros guardados. Crea el primero desde <a href="./form.html">form.html</a>.</p>`;
+      } else {
+        tablero.innerHTML = columnasHtml;
+      }
+
+      document.getElementById("meta").textContent =
+        `Mostrando ${totalVisible} registro(s) en ${categorias.length} categoría(s) · Actualizado ${new Date().toLocaleTimeString("es-CO")}`;
+    }
+
+    async function cargarDatos() {
+      try {
+        const res = await fetch(`${API_URL}/api/respuestas/clasificadas`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        ultimoPayload = await res.json();
+        renderizar();
+      } catch (err) {
+        document.getElementById("meta").textContent = `Error al cargar: ${err.message}`;
+      }
+    }
+
+    document.getElementById("buscador").addEventListener("input", renderizar);
+    document.getElementById("btn-refrescar").addEventListener("click", cargarDatos);
+
+    cargarDatos();
+    setInterval(cargarDatos, 5000);
+  </script>
+</body>
+</html>
