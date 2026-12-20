@@ -1,27 +1,35 @@
-import crypto from "node:crypto";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import cors from "cors";
 import express from "express";
+import pg from "pg";
 import XLSX from "xlsx";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_FILE = path.join(__dirname, "data", "respuestas.json");
+
+if (!process.env.DATABASE_URL) {
+  console.error("Falta la variable de entorno DATABASE_URL");
+  process.exit(1);
+}
+
+const pool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false }
+});
+
+await pool.query(`
+  CREATE TABLE IF NOT EXISTS respuestas (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    nombre TEXT NOT NULL,
+    categoria TEXT NOT NULL,
+    detalle TEXT NOT NULL DEFAULT '',
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+  )
+`);
 
 app.use(cors());
 app.use(express.json());
 
-async function leerDatos() {
-  try {
-    const raw = await fs.readFile(DATA_FILE, "utf8");
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
-}
+const COLUMNAS = `id, nombre, categoria, detalle, creado_en AS "creadoEn"`;
 
 app.post("/api/respuestas", async (req, res) => {
   const { nombre, categoria, detalle } = req.body ?? {};
@@ -29,25 +37,21 @@ app.post("/api/respuestas", async (req, res) => {
     return res.status(400).json({ error: "nombre y categoria son obligatorios" });
   }
 
-  const registros = await leerDatos();
-  const nuevo = {
-    id: crypto.randomUUID(),
-    nombre: String(nombre).trim(),
-    categoria: String(categoria).trim(),
-    detalle: String(detalle ?? "").trim(),
-    creadoEn: new Date().toISOString()
-  };
+  const { rows } = await pool.query(
+    `INSERT INTO respuestas (nombre, categoria, detalle)
+     VALUES ($1, $2, $3)
+     RETURNING ${COLUMNAS}`,
+    [String(nombre).trim(), String(categoria).trim(), String(detalle ?? "").trim()]
+  );
 
-  registros.push(nuevo);
-  await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(registros, null, 2), "utf8");
-
-  res.status(201).json(nuevo);
+  res.status(201).json(rows[0]);
 });
 
 app.get("/api/respuestas/clasificadas", async (_req, res) => {
-  const registros = await leerDatos();
-  const grupos = registros.reduce((acc, item) => {
+  const { rows } = await pool.query(
+    `SELECT ${COLUMNAS} FROM respuestas ORDER BY creado_en ASC`
+  );
+  const grupos = rows.reduce((acc, item) => {
     const key = item.categoria || "Sin categoría";
     acc[key] ??= [];
     acc[key].push(item);
@@ -57,8 +61,10 @@ app.get("/api/respuestas/clasificadas", async (_req, res) => {
 });
 
 app.get("/api/export.xlsx", async (_req, res) => {
-  const registros = await leerDatos();
-  const hoja = XLSX.utils.json_to_sheet(registros);
+  const { rows } = await pool.query(
+    `SELECT ${COLUMNAS} FROM respuestas ORDER BY creado_en ASC`
+  );
+  const hoja = XLSX.utils.json_to_sheet(rows);
   const libro = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(libro, hoja, "Respuestas");
 
@@ -69,6 +75,11 @@ app.get("/api/export.xlsx", async (_req, res) => {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   );
   res.send(buffer);
+});
+
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: "Error interno del servidor" });
 });
 
 app.listen(PORT, () => {
