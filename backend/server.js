@@ -40,7 +40,8 @@ await pool.query(`
     ADD COLUMN IF NOT EXISTS grupo TEXT NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS servicio TEXT NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS categoria TEXT NOT NULL DEFAULT '',
-    ADD COLUMN IF NOT EXISTS subcategoria TEXT NOT NULL DEFAULT ''
+    ADD COLUMN IF NOT EXISTS subcategoria TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS solucion TEXT NOT NULL DEFAULT ''
 `);
 
 app.use(cors());
@@ -59,6 +60,7 @@ const COLUMNAS = `
   servicio,
   categoria,
   subcategoria,
+  solucion,
   creado_en AS "creadoEn"
 `;
 
@@ -72,15 +74,17 @@ const LIMITES = {
 };
 
 const ESTADOS = ["Abierto", "Cerrado"];
-const CAMPOS_EDITABLES = ["estado", "grupo", "servicio", "categoria", "subcategoria"];
+const CAMPOS_EDITABLES = ["estado", "grupo", "servicio", "categoria", "subcategoria", "solucion"];
 const COLUMNA_DE = {
   estado: "estado",
   grupo: "grupo",
   servicio: "servicio",
   categoria: "categoria",
-  subcategoria: "subcategoria"
+  subcategoria: "subcategoria",
+  solucion: "solucion"
 };
 const MAX_CLASIFICACION = 120;
+const MAX_SOLUCION = 1500;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Copia en memoria: las lecturas no tocan Neon
@@ -171,8 +175,11 @@ app.patch("/api/respuestas/:id", async (req, res) => {
       if (!ESTADOS.includes(valor)) {
         return res.status(400).json({ error: "El estado debe ser Abierto o Cerrado" });
       }
-    } else if (valor.length > MAX_CLASIFICACION) {
-      return res.status(400).json({ error: `El campo ${campo} supera ${MAX_CLASIFICACION} caracteres` });
+    } else {
+      const maxLen = campo === "solucion" ? MAX_SOLUCION : MAX_CLASIFICACION;
+      if (valor.length > maxLen) {
+        return res.status(400).json({ error: `El campo ${campo} supera ${maxLen} caracteres` });
+      }
     }
 
     valores.push(valor);

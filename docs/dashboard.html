@@ -189,7 +189,7 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 1420px;
+      min-width: 1680px;
       font-size: 0.86rem;
     }
     th, td {
@@ -257,6 +257,20 @@
       min-width: 230px;
       max-width: 340px;
     }
+    .solucion-box { min-width: 240px; max-width: 340px; }
+    .solucion-input {
+      width: 100%;
+      min-height: 62px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-family: inherit;
+      color: var(--text);
+      background: #fff;
+      resize: vertical;
+    }
+    .solucion-input:focus { outline: none; border-color: var(--accent); }
     .combo { position: relative; min-width: 175px; }
     .combo-input {
       width: 100%;
@@ -332,7 +346,7 @@
         <select id="filtro-grupo" aria-label="Filtrar por grupo">
           <option value="">Todos los grupos</option>
         </select>
-        <input id="dash-token" type="password" placeholder="Token (opcional)" autocomplete="off" style="display: none;" />
+        <input id="dash-token" type="password" placeholder="Token (opcional)" autocomplete="off" style="display:none;" aria-hidden="true" />
         <button id="btn-refrescar" type="button">Actualizar</button>
         <a class="btn-link" id="btn-export" href="#">Exportar .xlsx</a>
         <a class="btn-link primary" href="./form.html">+ Nuevo caso</a>
@@ -405,7 +419,8 @@
             grupo: item.grupo || "",
             servicio: item.servicio || "",
             categoria: item.categoria || "",
-            subcategoria: item.subcategoria || ""
+            subcategoria: item.subcategoria || "",
+            solucion: item.solucion || ""
           });
         }
       }
@@ -647,7 +662,8 @@
           item.grupo,
           item.servicio,
           item.categoria,
-          item.subcategoria
+          item.subcategoria,
+          item.solucion
         ].join(" ").toLowerCase();
         return texto.includes(filtro);
       });
@@ -689,6 +705,17 @@
               ${renderComboCell(item, "servicio", "Buscar servicio...")}
               ${renderComboCell(item, "categoria", "Buscar categoría...")}
               ${renderComboCell(item, "subcategoria", "Buscar sub-categoría...")}
+              <td>
+                <div class="solucion-box">
+                  <textarea
+                    class="solucion-input"
+                    data-id="${escapar(item.id)}"
+                    placeholder="Notas, diagnóstico o solución del caso..."
+                    maxlength="1500"
+                  >${escapar(item.solucion || "")}</textarea>
+                  <div class="save-hint" data-hint="${escapar(item.id)}-solucion"></div>
+                </div>
+              </td>
             </tr>
           `;
         }).join("");
@@ -707,6 +734,7 @@
                 <th>Servicio</th>
                 <th>Categoría</th>
                 <th>Sub-categoría</th>
+                <th>Notas / Solución</th>
               </tr>
             </thead>
             <tbody>${filas}</tbody>
@@ -781,6 +809,12 @@
       abrirCombo(input, input.dataset.id, input.dataset.campo, aplanarCasos(ultimoPayload));
     });
 
+    document.getElementById("tablero").addEventListener("focusin", (e) => {
+      const ta = e.target.closest(".solucion-input");
+      if (!ta) return;
+      estadoGuardadoPorFila.set(`${ta.dataset.id}:solucion`, ta.value);
+    });
+
     document.getElementById("tablero").addEventListener("input", (e) => {
       const input = e.target.closest(".combo-input");
       if (!input) return;
@@ -797,6 +831,25 @@
     });
 
     document.getElementById("tablero").addEventListener("focusout", async (e) => {
+      const ta = e.target.closest(".solucion-input");
+      if (ta) {
+        const id = ta.dataset.id;
+        const clave = `${id}:solucion`;
+        const anterior = estadoGuardadoPorFila.get(clave) ?? "";
+        const actual = ta.value.trim();
+        if (actual === anterior.trim()) return;
+        const hint = document.querySelector(`[data-hint="${CSS.escape(id)}-solucion"]`);
+        try {
+          const data = await guardarCampo(id, "solucion", actual, hint);
+          const guardado = data.solucion ?? actual;
+          ta.value = guardado;
+          estadoGuardadoPorFila.set(clave, guardado);
+        } catch {
+          ta.value = anterior;
+        }
+        return;
+      }
+
       const input = e.target.closest(".combo-input");
       if (!input) return;
       const id = input.dataset.id;
