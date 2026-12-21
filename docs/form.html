@@ -112,7 +112,6 @@
     }
 
     input,
-    select,
     textarea {
       width: 100%;
       padding: 11px 13px;
@@ -126,7 +125,6 @@
     }
 
     input:focus,
-    select:focus,
     textarea:focus {
       outline: none;
       background: var(--surface);
@@ -157,6 +155,12 @@
       align-items: center;
     }
 
+    .cooldown-note {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
     button {
       background: var(--accent);
       color: #ffffff;
@@ -182,15 +186,6 @@
       background: var(--surface-soft);
       color: var(--text);
     }
-
-    .link {
-      color: var(--accent);
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 0.92rem;
-    }
-
-    .link:hover { text-decoration: underline; }
 
     .estado {
       margin-top: 18px;
@@ -225,7 +220,7 @@
     <header class="header">
       <span class="eyebrow">Mesa de contingencia</span>
       <h1>Registro de falla</h1>
-      <p class="subtitle">Completa los datos del incidente para clasificarlo y darle seguimiento en el dashboard.</p>
+      <p class="subtitle">Completa los datos del incidente para que el equipo pueda revisarlo.</p>
     </header>
 
     <form id="form-falla" novalidate>
@@ -258,14 +253,22 @@
       <div class="grid-2">
         <div class="field">
           <label for="area">Área</label>
-          <select id="area" name="area" required>
-            <option value="" selected disabled>Selecciona un área</option>
-            <option value="Operaciones">Operaciones</option>
-            <option value="Soporte TI">Soporte TI</option>
-            <option value="Ventas">Ventas</option>
-            <option value="Administración">Administración</option>
-            <option value="Producto">Producto</option>
-          </select>
+          <input
+            id="area"
+            name="area"
+            type="text"
+            required
+            maxlength="80"
+            list="areas-sugeridas"
+            placeholder="Ej. Operaciones, TI, Contabilidad"
+          />
+          <datalist id="areas-sugeridas">
+            <option value="Operaciones"></option>
+            <option value="Soporte TI"></option>
+            <option value="Ventas"></option>
+            <option value="Administración"></option>
+            <option value="Producto"></option>
+          </datalist>
         </div>
 
         <div class="field">
@@ -315,7 +318,7 @@
           <button id="btn-enviar" type="submit">Enviar caso</button>
           <button id="btn-limpiar" type="button" class="btn-secondary">Limpiar</button>
         </div>
-        <a class="link" href="./dashboard.html">Ir al dashboard →</a>
+        <span id="cooldown-note" class="cooldown-note" aria-live="polite"></span>
       </div>
     </form>
 
@@ -325,16 +328,57 @@
   <script src="./config.js"></script>
   <script>
     const API_URL = window.APP_CONFIG?.API_URL || "http://127.0.0.1:3000";
+    const COOLDOWN_SECONDS = 60;
+    const COOLDOWN_STORAGE_KEY = "contingencia_ultimo_envio_ts";
 
     const form = document.getElementById("form-falla");
     const btnEnviar = document.getElementById("btn-enviar");
     const btnLimpiar = document.getElementById("btn-limpiar");
+    const cooldownNote = document.getElementById("cooldown-note");
     const estado = document.getElementById("estado");
 
     const resumenInput = document.getElementById("resumenFalla");
     const descripcionInput = document.getElementById("descripcionProblema");
     const counterResumen = document.getElementById("counter-resumen");
     const counterDescripcion = document.getElementById("counter-descripcion");
+
+    let enviando = false;
+    let timerId = null;
+
+    function segundosRestantes() {
+      const ultimo = Number(localStorage.getItem(COOLDOWN_STORAGE_KEY) || "0");
+      if (!ultimo) return 0;
+      const transcurridos = Math.floor((Date.now() - ultimo) / 1000);
+      return Math.max(0, COOLDOWN_SECONDS - transcurridos);
+    }
+
+    function actualizarEstadoBoton() {
+      const restante = segundosRestantes();
+      if (enviando) {
+        btnEnviar.disabled = true;
+        cooldownNote.textContent = "Enviando...";
+        return;
+      }
+      if (restante > 0) {
+        btnEnviar.disabled = true;
+        cooldownNote.textContent = `Espera ${restante}s para enviar otro caso`;
+      } else {
+        btnEnviar.disabled = false;
+        cooldownNote.textContent = "";
+      }
+    }
+
+    function iniciarTemporizador() {
+      if (timerId) clearInterval(timerId);
+      actualizarEstadoBoton();
+      timerId = setInterval(() => {
+        actualizarEstadoBoton();
+        if (segundosRestantes() === 0 && !enviando) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+      }, 1000);
+    }
 
     function actualizarContador(input, el, max) {
       const len = input.value.length;
@@ -361,6 +405,15 @@
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
 
+      if (enviando) return;
+
+      const restante = segundosRestantes();
+      if (restante > 0) {
+        mostrarEstado(`Ya enviaste un caso hace poco. Intenta de nuevo en ${restante} segundos.`, "err");
+        actualizarEstadoBoton();
+        return;
+      }
+
       if (!form.checkValidity()) {
         form.reportValidity();
         return;
@@ -375,7 +428,8 @@
         descripcionProblema: form.descripcionProblema.value.trim().slice(0, 750)
       };
 
-      btnEnviar.disabled = true;
+      enviando = true;
+      actualizarEstadoBoton();
       mostrarEstado("Enviando caso...", "ok");
 
       try {
@@ -388,16 +442,20 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `Error HTTP ${res.status}`);
 
+        localStorage.setItem(COOLDOWN_STORAGE_KEY, String(Date.now()));
         form.reset();
         actualizarContador(resumenInput, counterResumen, 70);
         actualizarContador(descripcionInput, counterDescripcion, 750);
-        mostrarEstado(`Caso registrado correctamente en el área ${payload.area}.`, "ok");
+        mostrarEstado("Caso enviado correctamente. Gracias por reportarlo.", "ok");
       } catch (err) {
         mostrarEstado(`No se pudo enviar el caso: ${err.message}`, "err");
       } finally {
-        btnEnviar.disabled = false;
+        enviando = false;
+        iniciarTemporizador();
       }
     });
+
+    iniciarTemporizador();
   </script>
 </body>
 </html>
