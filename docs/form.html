@@ -111,7 +111,9 @@
       font-weight: 600;
     }
 
-    input,
+    input[type="text"],
+    input[type="email"],
+    input[type="tel"],
     textarea {
       width: 100%;
       padding: 11px 13px;
@@ -124,7 +126,9 @@
       transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
     }
 
-    input:focus,
+    input[type="text"]:focus,
+    input[type="email"]:focus,
+    input[type="tel"]:focus,
     textarea:focus {
       outline: none;
       background: var(--surface);
@@ -136,6 +140,56 @@
       min-height: 140px;
       resize: vertical;
       line-height: 1.45;
+    }
+
+    .consent-field {
+      margin-top: 8px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .consent-field.invalid {
+      border-color: #dc2626;
+      background: var(--err-bg);
+    }
+
+    .consent-label {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-weight: 500;
+      font-size: 0.88rem;
+      line-height: 1.45;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .consent-label input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 2px 0 0;
+      flex-shrink: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .consent-label input[type="checkbox"]:focus-visible {
+      outline: 3px solid var(--ring);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    .consent-link {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: underline;
+    }
+
+    .consent-link:hover {
+      color: var(--accent-hover);
     }
 
     .actions {
@@ -218,7 +272,6 @@
 <body>
   <main class="card">
     <header class="header">
-      
       <h1>Registro de falla</h1>
       <p class="subtitle">Completa los datos del incidente para que el equipo pueda revisarlo.</p>
     </header>
@@ -313,6 +366,22 @@
         ></textarea>
       </div>
 
+      <div id="consent-box" class="consent-field">
+        <label class="consent-label" for="autorizacionDatos">
+          <input
+            id="autorizacionDatos"
+            name="autorizacionDatos"
+            type="checkbox"
+            required
+          />
+          <span>
+            Autorizo el tratamiento de mis datos personales de acuerdo con la
+            <a href="#politica-datos" class="consent-link" target="_blank" rel="noopener noreferrer">política de tratamiento de datos</a>
+            para la gestión y seguimiento de este reporte de contingencia. *
+          </span>
+        </label>
+      </div>
+
       <div class="actions">
         <div class="btn-group">
           <button id="btn-enviar" type="submit">Enviar caso</button>
@@ -324,11 +393,11 @@
 
     <div id="estado" class="estado" role="status" aria-live="polite"></div>
   </main>
-  
+
   <script>
     const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
-  ? "http://127.0.0.1:3000"
-  : "https://dashboard-node-ohy0.onrender.com";
+      ? "http://127.0.0.1:3000"
+      : "https://dashboard-node-ohy0.onrender.com";
     const COOLDOWN_SECONDS = 60;
     const COOLDOWN_STORAGE_KEY = "contingencia_ultimo_envio_ts";
 
@@ -340,6 +409,8 @@
 
     const resumenInput = document.getElementById("resumenFalla");
     const descripcionInput = document.getElementById("descripcionProblema");
+    const autorizacionInput = document.getElementById("autorizacionDatos");
+    const consentBox = document.getElementById("consent-box");
     const counterResumen = document.getElementById("counter-resumen");
     const counterDescripcion = document.getElementById("counter-descripcion");
 
@@ -394,9 +465,13 @@
 
     resumenInput.addEventListener("input", () => actualizarContador(resumenInput, counterResumen, 70));
     descripcionInput.addEventListener("input", () => actualizarContador(descripcionInput, counterDescripcion, 750));
+    autorizacionInput.addEventListener("change", () => {
+      if (autorizacionInput.checked) consentBox.classList.remove("invalid");
+    });
 
     btnLimpiar.addEventListener("click", () => {
       form.reset();
+      consentBox.classList.remove("invalid");
       actualizarContador(resumenInput, counterResumen, 70);
       actualizarContador(descripcionInput, counterDescripcion, 750);
       estado.className = "estado";
@@ -415,11 +490,20 @@
         return;
       }
 
+      if (!autorizacionInput.checked) {
+        consentBox.classList.add("invalid");
+        autorizacionInput.focus();
+        mostrarEstado("Debes autorizar el tratamiento de datos personales para enviar el caso.", "err");
+        return;
+      }
+      consentBox.classList.remove("invalid");
+
       if (!form.checkValidity()) {
         form.reportValidity();
         return;
       }
 
+      // Intencionalmente no se envía autorizacionDatos al backend ni a la BD.
       const payload = {
         nombreCompleto: form.nombreCompleto.value.trim(),
         correoCorporativo: form.correoCorporativo.value.trim(),
@@ -445,6 +529,7 @@
 
         localStorage.setItem(COOLDOWN_STORAGE_KEY, String(Date.now()));
         form.reset();
+        consentBox.classList.remove("invalid");
         actualizarContador(resumenInput, counterResumen, 70);
         actualizarContador(descripcionInput, counterDescripcion, 750);
         mostrarEstado("¡Tu solicitud ha sido recibida! Nuestro equipo de soporte ya tiene tu reporte en cola y se comunicará contigo por correo o teléfono a la brevedad. Guarda la hora de este envío como tu referencia temporal.", "ok");
