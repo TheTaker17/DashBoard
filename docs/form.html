@@ -327,7 +327,9 @@
 
   <script src="./config.js"></script>
   <script>
-    const API_URL = window.APP_CONFIG?.API_URL || "http://127.0.0.1:3000";
+    const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
+  ? "http://127.0.0.1:3000"
+  : "https://dashboard-node-ohy0.onrender.com";
     const COOLDOWN_SECONDS = 60;
     const COOLDOWN_STORAGE_KEY = "contingencia_ultimo_envio_ts";
 
