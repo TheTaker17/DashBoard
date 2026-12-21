@@ -44,11 +44,48 @@ await pool.query(`
     ADD COLUMN IF NOT EXISTS solucion TEXT NOT NULL DEFAULT ''
 `);
 
+// Consecutivo de caso: número correlativo único para dar seguimiento (CASO-0001, CASO-0002...).
+// Es idempotente: numera los casos que ya existen por fecha de creación y nunca repite números.
+await pool.query(`
+  CREATE SEQUENCE IF NOT EXISTS respuestas_consecutivo_seq;
+  ALTER TABLE respuestas ADD COLUMN IF NOT EXISTS consecutivo INTEGER;
+  UPDATE respuestas r
+     SET consecutivo = o.base + o.rn
+    FROM (
+      SELECT id,
+             row_number() OVER (ORDER BY creado_en, id) AS rn,
+             (SELECT COALESCE(MAX(consecutivo), 0) FROM respuestas) AS base
+        FROM respuestas
+       WHERE consecutivo IS NULL
+    ) o
+   WHERE r.id = o.id;
+  DO $$
+  DECLARE m INTEGER;
+  BEGIN
+    SELECT COALESCE(MAX(consecutivo), 0) INTO m FROM respuestas;
+    IF m > 0 THEN
+      PERFORM setval(
+        'respuestas_consecutivo_seq',
+        GREATEST(m, (SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END FROM respuestas_consecutivo_seq))
+      );
+    END IF;
+  END $$;
+  ALTER TABLE respuestas ALTER COLUMN consecutivo SET DEFAULT nextval('respuestas_consecutivo_seq');
+  ALTER TABLE respuestas ALTER COLUMN consecutivo SET NOT NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS respuestas_consecutivo_uidx ON respuestas (consecutivo);
+`);
+
 app.use(cors());
 app.use(express.json({ limit: "20kb" }));
 
+// Prefijo del número de caso que se entrega al usuario (CASO-0001)
+const PREFIJO_CASO = "CASO";
+const CODIGO_SQL = `'${PREFIJO_CASO}-' || CASE WHEN consecutivo < 10000 THEN lpad(consecutivo::text, 4, '0') ELSE consecutivo::text END`;
+
 const COLUMNAS = `
   id,
+  consecutivo,
+  ${CODIGO_SQL} AS "codigo",
   nombre_completo AS "nombreCompleto",
   correo_corporativo AS "correoCorporativo",
   area,
@@ -229,7 +266,9 @@ app.get("/api/respuestas/clasificadas", async (_req, res) => {
 
 app.get("/api/export.xlsx", async (_req, res) => {
   const registros = await obtenerRegistros();
-  const hoja = XLSX.utils.json_to_sheet(registros);
+  // El número de caso va primero; el UUID interno no se exporta
+  const filas = registros.map(({ id, consecutivo, codigo, ...resto }) => ({ codigo, ...resto }));
+  const hoja = XLSX.utils.json_to_sheet(filas);
   const libro = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(libro, hoja, "Fallas");
 

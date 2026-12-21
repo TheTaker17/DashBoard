@@ -189,7 +189,7 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 1680px;
+      min-width: 1780px;
       font-size: 0.86rem;
     }
     th, td {
@@ -246,6 +246,13 @@
     .estado-badge.cerrado { background: var(--closed-bg); color: var(--closed-fg); }
     .estado-box select { padding: 4px 7px; font-size: 0.8rem; }
     .fecha { color: var(--muted); font-size: 0.79rem; white-space: nowrap; }
+    .caso-codigo {
+      font-weight: 800;
+      color: var(--accent);
+      white-space: nowrap;
+      letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums;
+    }
     .contacto-stack { display: flex; flex-direction: column; gap: 2px; min-width: 165px; }
     .contacto-stack a { color: var(--accent); text-decoration: none; font-size: 0.8rem; }
     .contacto-stack a:hover { text-decoration: underline; }
@@ -337,7 +344,7 @@
         <div id="meta" class="meta">Esperando datos...</div>
       </div>
       <div class="controls">
-        <input id="buscador" type="search" placeholder="Buscar por nombre, correo, resumen, grupo, servicio..." />
+        <input id="buscador" type="search" placeholder="Buscar por n.º de caso, nombre, correo, resumen, grupo..." />
         <select id="filtro-estado" aria-label="Filtrar por estado">
           <option value="">Todos los estados</option>
           <option value="Abierto">Abierto</option>
@@ -393,9 +400,8 @@
     const filtroGrupoSelect = document.getElementById("filtro-grupo");
 
     function escapar(texto) {
-      const div = document.createElement("div");
-      div.textContent = texto ?? "";
-      return div.innerHTML;
+      const mapa = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+      return String(texto ?? "").replace(/[&<>"']/g, (c) => mapa[c]);
     }
 
     function formatearFecha(iso) {
@@ -652,6 +658,7 @@
         if (filtroEstado && item.estado !== filtroEstado) return false;
         if (!filtro) return true;
         const texto = [
+          item.codigo,
           item.nombreCompleto,
           item.correoCorporativo,
           item.telefono,
@@ -680,6 +687,7 @@
           const esCerrado = item.estado === "Cerrado";
           return `
             <tr data-row-id="${escapar(item.id)}">
+              <td class="caso-codigo">${escapar(item.codigo || "—")}</td>
               <td>
                 <div class="estado-box">
                   <span class="estado-badge ${esCerrado ? "cerrado" : "abierto"}">${escapar(item.estado)}</span>
@@ -724,6 +732,7 @@
           <table>
             <thead>
               <tr>
+                <th>Caso</th>
                 <th>Estado</th>
                 <th>Fecha</th>
                 <th>Área</th>
