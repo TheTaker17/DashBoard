@@ -7,7 +7,6 @@ import XLSX from "xlsx";
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-
 app.set("trust proxy", 1);
 
 function cargarUsuarios() {
@@ -83,7 +82,6 @@ function requerirSesion(req, res, next) {
   next();
 }
 
-
 const fallosPorIp = new Map();
 const VENTANA_MS = 15 * 60 * 1000;
 const MAX_FALLOS = 8;
@@ -138,9 +136,12 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
+// Si tu entorno valida el CA de Neon, define DB_SSL_REJECT_UNAUTHORIZED=true en Render
+const sslRejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED === "true";
+
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
+  ssl: { rejectUnauthorized: sslRejectUnauthorized }
 });
 pool.on("error", (err) => console.error("Pool error:", err.message));
 
@@ -157,7 +158,6 @@ await pool.query(`
   )
 `);
 
-
 await pool.query(`
   ALTER TABLE respuestas
     ADD COLUMN IF NOT EXISTS estado TEXT NOT NULL DEFAULT 'Abierto',
@@ -167,7 +167,6 @@ await pool.query(`
     ADD COLUMN IF NOT EXISTS subcategoria TEXT NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS solucion TEXT NOT NULL DEFAULT ''
 `);
-
 
 await pool.query(`
   CREATE SEQUENCE IF NOT EXISTS respuestas_consecutivo_seq;
@@ -198,7 +197,20 @@ await pool.query(`
   CREATE UNIQUE INDEX IF NOT EXISTS respuestas_consecutivo_uidx ON respuestas (consecutivo);
 `);
 
-app.use(cors());
+const ORIGENES_PERMITIDOS = new Set([
+  "https://thetaker17.github.io",
+  "http://127.0.0.1:5500",
+  "http://localhost:3000"
+]);
+
+app.use(
+  cors({
+    origin(origen, cb) {
+      if (!origen || ORIGENES_PERMITIDOS.has(origen)) return cb(null, true);
+      cb(new Error("Origen no permitido por CORS"));
+    }
+  })
+);
 app.use(express.json({ limit: "20kb" }));
 
 const PREFIJO_CASO = "CASO";
@@ -234,18 +246,9 @@ const LIMITES = {
 
 const ESTADOS = ["Abierto", "Cerrado"];
 const CAMPOS_EDITABLES = ["estado", "grupo", "servicio", "categoria", "subcategoria", "solucion"];
-const COLUMNA_DE = {
-  estado: "estado",
-  grupo: "grupo",
-  servicio: "servicio",
-  categoria: "categoria",
-  subcategoria: "subcategoria",
-  solucion: "solucion"
-};
 const MAX_CLASIFICACION = 120;
 const MAX_SOLUCION = 1500;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 
 let cachePromise = null;
 function obtenerRegistros() {
@@ -262,7 +265,6 @@ function obtenerRegistros() {
 }
 
 app.get("/health", (_req, res) => res.send("ok"));
-
 
 app.post("/api/login", async (req, res) => {
   if (!USUARIOS.size) {
@@ -349,17 +351,23 @@ app.post("/api/respuestas", async (req, res) => {
   }
 });
 
-
 app.patch("/api/respuestas/:id", requerirSesion, async (req, res) => {
-  const { id } = req.params;
+  const id = String(req.params.id ?? "").trim();
   if (!UUID_RE.test(id)) return res.status(400).json({ error: "ID no válido" });
 
   const body = req.body ?? {};
-  const sets = [];
-  const valores = [];
+  const cambios = {
+    estado: undefined,
+    grupo: undefined,
+    servicio: undefined,
+    categoria: undefined,
+    subcategoria: undefined,
+    solucion: undefined
+  };
+  let hayCambios = false;
 
   for (const campo of CAMPOS_EDITABLES) {
-    if (!(campo in body)) continue;
+    if (!Object.prototype.hasOwnProperty.call(body, campo)) continue;
     const valor = String(body[campo] ?? "").trim();
 
     if (campo === "estado") {
@@ -373,18 +381,32 @@ app.patch("/api/respuestas/:id", requerirSesion, async (req, res) => {
       }
     }
 
-    valores.push(valor);
-    sets.push(`${COLUMNA_DE[campo]} = $${valores.length}`);
+    cambios[campo] = valor;
+    hayCambios = true;
   }
 
-  if (!sets.length) return res.status(400).json({ error: "No hay campos para actualizar" });
-
-  valores.push(id);
+  if (!hayCambios) return res.status(400).json({ error: "No hay campos para actualizar" });
 
   try {
     const { rows } = await pool.query(
-      `UPDATE respuestas SET ${sets.join(", ")} WHERE id = $${valores.length} RETURNING ${COLUMNAS}`,
-      valores
+      `UPDATE respuestas
+          SET estado = COALESCE($2, estado),
+              grupo = COALESCE($3, grupo),
+              servicio = COALESCE($4, servicio),
+              categoria = COALESCE($5, categoria),
+              subcategoria = COALESCE($6, subcategoria),
+              solucion = COALESCE($7, solucion)
+        WHERE id = $1::uuid
+        RETURNING ${COLUMNAS}`,
+      [
+        id,
+        cambios.estado ?? null,
+        cambios.grupo ?? null,
+        cambios.servicio ?? null,
+        cambios.categoria ?? null,
+        cambios.subcategoria ?? null,
+        cambios.solucion ?? null
+      ]
     );
     if (!rows.length) return res.status(404).json({ error: "Caso no encontrado" });
     const actualizado = rows[0];
@@ -446,6 +468,9 @@ app.get("/api/export.xlsx", requerirSesion, async (_req, res) => {
 });
 
 app.use((err, _req, res, _next) => {
+  if (err?.message === "Origen no permitido por CORS") {
+    return res.status(403).json({ error: err.message });
+  }
   console.error(err);
   res.status(500).json({ error: "Error interno del servidor" });
 });
