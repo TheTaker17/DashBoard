@@ -9,9 +9,9 @@ const PORT = process.env.PORT || 3000;
 
 // ---------- Acceso al dashboard ----------
 // Variables de entorno en Render:
-//   DASH_USUARIOS  -> JSON con usuario y clave, ej.: {"ana":"clave-larga-1","luis":"clave-larga-2"}
-//   SESSION_SECRET -> texto largo y aleatorio con el que se firman las sesiones
-//   TURNSTILE_SECRET_KEY -> clave secreta de Cloudflare Turnstile para validar POST /api/respuestas
+//   DASH_USUARIOS        -> JSON con usuario y clave, ej.: {"ana":"clave-larga-1","luis":"clave-larga-2"}
+//   SESSION_SECRET       -> texto largo y aleatorio con el que se firman las sesiones
+//   TURNSTILE_SECRET_KEY -> clave secreta de Cloudflare Turnstile para validar login y envíos
 app.set("trust proxy", 1);
 
 function cargarUsuarios() {
@@ -268,13 +268,19 @@ function obtenerRegistros() {
 app.get("/health", (_req, res) => res.send("ok"));
 
 // Inicio de sesión del dashboard
-app.post("/api/login", (req, res) => {
+app.post("/api/login", async (req, res) => {
   if (!USUARIOS.size) {
     return res.status(503).json({ error: "El acceso al dashboard no está configurado en el servidor" });
   }
   const ip = req.ip;
   if (estaBloqueada(ip)) {
     return res.status(429).json({ error: "Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo." });
+  }
+
+  const captchaOk = await verificarTurnstile(req.body?.captchaToken, ip);
+  if (!captchaOk) {
+    registrarFallo(ip);
+    return res.status(400).json({ error: "Verificación anti-bot inválida o expirada" });
   }
 
   const usuario = String(req.body?.usuario ?? "").trim().toLowerCase();
@@ -407,30 +413,40 @@ app.patch("/api/respuestas/:id", requerirSesion, async (req, res) => {
 });
 
 app.get("/api/respuestas/clasificadas", requerirSesion, async (_req, res) => {
-  const registros = await obtenerRegistros();
-  const grupos = registros.reduce((acc, item) => {
-    const key = item.area || "Sin área";
-    acc[key] ??= [];
-    acc[key].push(item);
-    return acc;
-  }, {});
-  res.json(grupos);
+  try {
+    const registros = await obtenerRegistros();
+    const grupos = registros.reduce((acc, item) => {
+      const key = item.area || "Sin área";
+      acc[key] ??= [];
+      acc[key].push(item);
+      return acc;
+    }, {});
+    res.json(grupos);
+  } catch (err) {
+    console.error("Error al consultar casos:", err);
+    res.status(500).json({ error: "No se pudieron cargar los casos" });
+  }
 });
 
 app.get("/api/export.xlsx", requerirSesion, async (_req, res) => {
-  const registros = await obtenerRegistros();
-  const filas = registros.map(({ id, consecutivo, codigo, ...resto }) => ({ codigo, ...resto }));
-  const hoja = XLSX.utils.json_to_sheet(filas);
-  const libro = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(libro, hoja, "Fallas");
+  try {
+    const registros = await obtenerRegistros();
+    const filas = registros.map(({ id, consecutivo, codigo, ...resto }) => ({ codigo, ...resto }));
+    const hoja = XLSX.utils.json_to_sheet(filas);
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, hoja, "Fallas");
 
-  const buffer = XLSX.write(libro, { type: "buffer", bookType: "xlsx" });
-  res.setHeader("Content-Disposition", 'attachment; filename="fallas.xlsx"');
-  res.setHeader(
-    "Content-Type",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-  );
-  res.send(buffer);
+    const buffer = XLSX.write(libro, { type: "buffer", bookType: "xlsx" });
+    res.setHeader("Content-Disposition", 'attachment; filename="fallas.xlsx"');
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.send(buffer);
+  } catch (err) {
+    console.error("Error al exportar:", err);
+    res.status(500).json({ error: "No se pudo generar el archivo Excel" });
+  }
 });
 
 app.use((err, _req, res, _next) => {

@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dashboard de fallas — Contingencia</title>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -350,7 +351,7 @@
     .login-overlay[hidden] { display: none; }
     .login-card {
       width: 100%;
-      max-width: 380px;
+      max-width: 390px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
@@ -370,10 +371,20 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      margin: 14px 0 16px;
+      margin: 14px 0 12px;
       font-weight: 500;
       color: var(--muted);
       cursor: pointer;
+    }
+    .login-captcha {
+      margin: 12px 0 16px;
+      display: flex;
+      justify-content: center;
+    }
+    .login-captcha.invalid {
+      outline: 1px solid var(--err-fg);
+      border-radius: 10px;
+      padding: 6px;
     }
     .login-card button[type="submit"] { width: 100%; padding: 11px 14px; font-size: 0.95rem; }
     .login-error { margin-top: 12px; min-height: 1.2em; font-size: 0.85rem; color: var(--err-fg); }
@@ -428,6 +439,17 @@
       <label class="login-recordar" for="login-recordar">
         <input id="login-recordar" type="checkbox" /> Mantener la sesión en este equipo
       </label>
+      <div id="login-captcha" class="login-captcha">
+        <div
+          id="login-turnstile"
+          class="cf-turnstile"
+          data-sitekey="TU_SITE_KEY"
+          data-theme="light"
+          data-callback="onLoginCaptchaOk"
+          data-expired-callback="onLoginCaptchaReset"
+          data-error-callback="onLoginCaptchaReset"
+        ></div>
+      </div>
       <button id="login-btn" type="submit">Ingresar</button>
       <div id="login-error" class="login-error" role="alert"></div>
     </form>
@@ -439,6 +461,7 @@
     const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
       ? "http://127.0.0.1:3000"
       : "https://dashboard-node-ohy0.onrender.com";
+
     document.getElementById("btn-export").addEventListener("click", async (e) => {
       e.preventDefault();
       try {
@@ -459,7 +482,6 @@
       }
     });
 
-    // Límite de elementos mostrados simultáneamente en los menús desplegables con búsqueda
     const MAX_OPCIONES_VISIBLES = 60;
 
     // Jerarquía completa extraída de Sodimac_Jerarquia_Unica_Categorias.xlsx
@@ -467,7 +489,7 @@
 
     // ---------- Sesión ----------
     const SESION_KEY = "contingencia_sesion";
-    let sesion = null; // { token, usuario, expiraEn }
+    let sesion = null;
     let intervaloActivo = false;
 
     const loginOverlay = document.getElementById("login-overlay");
@@ -477,7 +499,31 @@
     const loginRecordar = document.getElementById("login-recordar");
     const loginBtn = document.getElementById("login-btn");
     const loginError = document.getElementById("login-error");
+    const loginCaptchaBox = document.getElementById("login-captcha");
     const sesionUsuarioEl = document.getElementById("sesion-usuario");
+
+    let loginCaptchaToken = "";
+
+    window.onLoginCaptchaOk = (token) => {
+      loginCaptchaToken = token || "";
+      if (loginCaptchaToken) loginCaptchaBox.classList.remove("invalid");
+    };
+    window.onLoginCaptchaReset = () => {
+      loginCaptchaToken = "";
+    };
+
+    function obtenerTokenLoginCaptcha() {
+      const widgetToken = window.turnstile?.getResponse?.("#login-turnstile") || "";
+      const inputToken = new FormData(loginForm).get("cf-turnstile-response");
+      return String(widgetToken || inputToken || loginCaptchaToken || "").trim();
+    }
+
+    function resetearLoginCaptcha() {
+      loginCaptchaToken = "";
+      try {
+        window.turnstile?.reset?.("#login-turnstile");
+      } catch { /* widget aún cargando */ }
+    }
 
     function almacenes() {
       const lista = [];
@@ -523,6 +569,8 @@
       sesionUsuarioEl.hidden = true;
       document.body.classList.add("sin-sesion");
       loginOverlay.hidden = false;
+      loginCaptchaBox.classList.remove("invalid");
+      resetearLoginCaptcha();
       loginError.className = "login-error";
       loginError.textContent = mensaje || "";
       loginClave.value = "";
@@ -544,6 +592,15 @@
 
     loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const captchaToken = obtenerTokenLoginCaptcha();
+      if (!captchaToken) {
+        loginCaptchaBox.classList.add("invalid");
+        loginError.className = "login-error";
+        loginError.textContent = "Completa la verificación anti-bot antes de ingresar.";
+        return;
+      }
+      loginCaptchaBox.classList.remove("invalid");
+
       loginBtn.disabled = true;
       loginError.className = "login-error info";
       loginError.textContent = "Conectando... si el servidor estaba dormido puede tardar hasta un minuto.";
@@ -551,16 +608,24 @@
         const res = await fetch(`${API_URL}/api/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ usuario: loginUsuario.value.trim(), clave: loginClave.value })
+          body: JSON.stringify({
+            usuario: loginUsuario.value.trim(),
+            clave: loginClave.value,
+            captchaToken
+          })
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `Error HTTP ${res.status}`);
+        if (!res.ok) {
+          resetearLoginCaptcha();
+          throw new Error(data.error || `Error HTTP ${res.status}`);
+        }
         sesion = { token: data.token, usuario: data.usuario, expiraEn: data.expiraEn };
         guardarSesion(sesion, loginRecordar.checked);
         loginClave.value = "";
         loginError.textContent = "";
         iniciarDashboard();
       } catch (err) {
+        resetearLoginCaptcha();
         loginError.className = "login-error";
         loginError.textContent = err instanceof TypeError
           ? "El servidor no respondió. Espera unos segundos y vuelve a intentar."
@@ -616,15 +681,10 @@
 
     function obtenerOpcionesCampo(campo, caso, casos) {
       let base = [];
-      if (campo === "grupo") {
-        base = CATALOGO.grupos;
-      } else if (campo === "servicio") {
-        base = CATALOGO.servicios;
-      } else if (campo === "categoria") {
-        base = CATALOGO.categorias;
-      } else if (campo === "subcategoria") {
-        base = CATALOGO.subcategorias;
-      }
+      if (campo === "grupo") base = CATALOGO.grupos;
+      else if (campo === "servicio") base = CATALOGO.servicios;
+      else if (campo === "categoria") base = CATALOGO.categorias;
+      else if (campo === "subcategoria") base = CATALOGO.subcategorias;
 
       const set = new Set(base);
       for (const item of casos) {
@@ -736,7 +796,6 @@
         else sinGrupo++;
       }
 
-      // Selector superior con todos los grupos del catálogo + los que existan en BD
       const prev = filtroGrupoSelect.value;
       const todosGrupos = Array.from(new Set([...CATALOGO.grupos, ...conteo.keys()]))
         .sort((a, b) => a.localeCompare(b, "es"));
@@ -752,9 +811,9 @@
         filtroGrupoSelect.value = prev;
       }
 
-      // Pestañas rápidas con los grupos que tienen casos
       const bar = document.getElementById("group-bar");
-      const tabs = [`<span class="group-bar-label">Vista por grupo:</span>`,
+      const tabs = [
+        `<span class="group-bar-label">Vista por grupo:</span>`,
         `<button type="button" class="group-tab ${grupoActivo === "" ? "active" : ""}" data-grupo="">
           Todos <span class="count">${casos.length}</span>
         </button>`
@@ -1000,15 +1059,15 @@
 
     document.getElementById("tablero").addEventListener("focusin", (e) => {
       const input = e.target.closest(".combo-input");
-      if (!input) return;
-      estadoGuardadoPorFila.set(`${input.dataset.id}:${input.dataset.campo}`, input.value);
-      abrirCombo(input, input.dataset.id, input.dataset.campo, aplanarCasos(ultimoPayload));
-    });
-
-    document.getElementById("tablero").addEventListener("focusin", (e) => {
+      if (input) {
+        estadoGuardadoPorFila.set(`${input.dataset.id}:${input.dataset.campo}`, input.value);
+        abrirCombo(input, input.dataset.id, input.dataset.campo, aplanarCasos(ultimoPayload));
+        return;
+      }
       const ta = e.target.closest(".solucion-input");
-      if (!ta) return;
-      estadoGuardadoPorFila.set(`${ta.dataset.id}:solucion`, ta.value);
+      if (ta) {
+        estadoGuardadoPorFila.set(`${ta.dataset.id}:solucion`, ta.value);
+      }
     });
 
     document.getElementById("tablero").addEventListener("input", (e) => {
