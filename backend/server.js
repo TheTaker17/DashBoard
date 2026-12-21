@@ -36,8 +36,15 @@ app.use(
 );
 app.use(express.json({ limit: "64kb" }));
 
-// Control anti-spam en memoria para contingencia (complementa el cooldown del frontend)
+// Control anti-spam en memoria (complementa el cooldown de 60s del formulario)
 const ultimosEnvios = new Map();
+
+setInterval(() => {
+  const corte = Date.now() - Math.max(COOLDOWN_MS * 2, 120_000);
+  for (const [clave, ts] of ultimosEnvios.entries()) {
+    if (ts < corte) ultimosEnvios.delete(clave);
+  }
+}, 60_000).unref();
 
 function limpiarTexto(valor, maxLen) {
   return String(valor ?? "")
@@ -115,9 +122,7 @@ app.post("/api/respuestas", async (req, res) => {
   const claveIp = `ip:${ip}`;
   const claveCorreo = `mail:${correoCorporativo}`;
 
-  const prevIp = ultimosEnvios.get(claveIp) || 0;
-  const prevCorreo = ultimosEnvios.get(claveCorreo) || 0;
-  const ultimo = Math.max(prevIp, prevCorreo);
+  const ultimo = Math.max(ultimosEnvios.get(claveIp) || 0, ultimosEnvios.get(claveCorreo) || 0);
 
   if (ahora - ultimo < COOLDOWN_MS) {
     const restanteSeg = Math.ceil((COOLDOWN_MS - (ahora - ultimo)) / 1000);
@@ -148,7 +153,7 @@ app.post("/api/respuestas", async (req, res) => {
 
     return res.status(201).json({
       ok: true,
-      mensaje: "Caso enviado correctamente.",
+      mensaje: "Caso enviado correctamente. Gracias por reportarlo.",
       caso: mapRow(rows[0])
     });
   } catch (err) {
