@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard clasificado — Forms Demo</title>
+  <title>Dashboard de fallas — Contingencia</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -49,6 +49,7 @@
       color: var(--text);
       text-decoration: none;
     }
+    input[type="search"] { min-width: 280px; }
     button, .btn-link.primary {
       background: var(--accent);
       color: #fff;
@@ -60,8 +61,9 @@
       max-width: 1200px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
       gap: 16px;
+      align-items: start;
     }
     .columna {
       background: var(--card);
@@ -94,19 +96,30 @@
     }
     .item:last-child { margin-bottom: 0; }
     .item-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
-    .fecha { color: var(--muted); font-size: 0.78rem; font-weight: 400; }
-    .detalle { margin: 6px 0 0; font-size: 0.9rem; color: #334155; white-space: pre-wrap; }
+    .fecha { color: var(--muted); font-size: 0.78rem; font-weight: 400; white-space: nowrap; }
+    .contacto {
+      margin: 6px 0 0;
+      font-size: 0.84rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
+    .contacto strong { color: var(--text); }
+    .contacto a { color: var(--accent); text-decoration: none; }
+    .contacto a:hover { text-decoration: underline; }
+    .detalle { margin: 8px 0 0; font-size: 0.9rem; color: #334155; white-space: pre-wrap; overflow-wrap: anywhere; }
     .vacio { max-width: 1200px; margin: 0 auto; color: var(--muted); }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div>
-      <h1>Casos clasificados</h1>
+      <h1>Fallas reportadas</h1>
       <div id="meta" class="meta">Esperando datos...</div>
     </div>
     <div class="controls">
-      <input id="buscador" type="search" placeholder="Buscar por nombre o detalle..." />
+      <input id="buscador" type="search" placeholder="Buscar por nombre, correo, área, resumen o descripción..." />
       <button id="btn-refrescar" type="button">Actualizar</button>
       <a class="btn-link" id="btn-export" href="#">Exportar .xlsx</a>
       <a class="btn-link primary" href="./form.html">+ Nuevo caso</a>
@@ -117,9 +130,10 @@
 
   <script>
     const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
-  ? "http://127.0.0.1:3000"
-  : "https://dashboard-node-ohy0.onrender.com"; // cámbialo cuando Render te dé la URL
-  document.getElementById("btn-export").href = `${API_URL}/api/export.xlsx`;
+      ? "http://127.0.0.1:3000"
+      : "https://dashboard-node-ohy0.onrender.com";
+    document.getElementById("btn-export").href = `${API_URL}/api/export.xlsx`;
+
     let ultimoPayload = {};
 
     function escapar(texto) {
@@ -134,18 +148,33 @@
       return Number.isNaN(fecha.getTime()) ? iso : fecha.toLocaleString("es-CO");
     }
 
+    function hrefTelefono(tel) {
+      return String(tel ?? "").replace(/[^\d+]/g, "");
+    }
+
     function renderizar() {
       const filtro = document.getElementById("buscador").value.trim().toLowerCase();
       const tablero = document.getElementById("tablero");
-      const categorias = Object.keys(ultimoPayload);
+      const areas = Object.keys(ultimoPayload);
 
       let totalVisible = 0;
-      const columnasHtml = categorias.map((categoria) => {
-        const items = (ultimoPayload[categoria] || []).filter((item) => {
-          if (!filtro) return true;
-          const texto = `${item.nombre ?? ""} ${item.detalle ?? ""} ${categoria}`.toLowerCase();
-          return texto.includes(filtro);
-        });
+      const columnasHtml = areas.map((area) => {
+        // Más recientes primero
+        const items = (ultimoPayload[area] || [])
+          .slice()
+          .reverse()
+          .filter((item) => {
+            if (!filtro) return true;
+            const texto = [
+              item.nombreCompleto,
+              item.correoCorporativo,
+              item.telefono,
+              item.resumenFalla,
+              item.descripcionProblema,
+              area
+            ].join(" ").toLowerCase();
+            return texto.includes(filtro);
+          });
 
         totalVisible += items.length;
 
@@ -153,18 +182,23 @@
           ? items.map((item) => `
               <article class="item">
                 <div class="item-top">
-                  <span>${escapar(item.nombre || "Sin nombre")}</span>
+                  <span>${escapar(item.resumenFalla || "Sin resumen")}</span>
                   <span class="fecha">${escapar(formatearFecha(item.creadoEn))}</span>
                 </div>
-                <p class="detalle">${escapar(item.detalle || "Sin detalle")}</p>
+                <div class="contacto">
+                  <strong>${escapar(item.nombreCompleto || "Sin nombre")}</strong>
+                  <a href="mailto:${escapar(item.correoCorporativo)}">${escapar(item.correoCorporativo)}</a>
+                  <a href="tel:${escapar(hrefTelefono(item.telefono))}">${escapar(item.telefono)}</a>
+                </div>
+                <p class="detalle">${escapar(item.descripcionProblema || "Sin descripción")}</p>
               </article>
             `).join("")
-          : `<p class="detalle">Sin coincidencias en esta categoría.</p>`;
+          : `<p class="detalle">Sin coincidencias en esta área.</p>`;
 
         return `
           <section class="columna">
             <div class="col-header">
-              <h2>${escapar(categoria)}</h2>
+              <h2>${escapar(area)}</h2>
               <span class="badge">${items.length}</span>
             </div>
             ${tarjetas}
@@ -172,14 +206,14 @@
         `;
       }).join("");
 
-      if (!categorias.length) {
-        tablero.innerHTML = `<p class="vacio">Aún no hay registros guardados. Crea el primero desde <a href="./form.html">form.html</a>.</p>`;
+      if (!areas.length) {
+        tablero.innerHTML = `<p class="vacio">Aún no hay casos registrados. Crea el primero desde <a href="./form.html">form.html</a>.</p>`;
       } else {
         tablero.innerHTML = columnasHtml;
       }
 
       document.getElementById("meta").textContent =
-        `Mostrando ${totalVisible} registro(s) en ${categorias.length} categoría(s) · Actualizado ${new Date().toLocaleTimeString("es-CO")}`;
+        `Mostrando ${totalVisible} caso(s) en ${areas.length} área(s) · Actualizado ${new Date().toLocaleTimeString("es-CO")}`;
     }
 
     async function cargarDatos() {
@@ -189,7 +223,11 @@
         ultimoPayload = await res.json();
         renderizar();
       } catch (err) {
-        document.getElementById("meta").textContent = `Error al cargar: ${err.message}`;
+        const arrancando = err instanceof TypeError || /HTTP 50[234]/.test(err.message);
+        document.getElementById("meta").textContent = arrancando
+          ? "El servidor está despertando, puede tardar hasta un minuto. Se reintentará automáticamente..."
+          : `Error al cargar: ${err.message}`;
+        if (arrancando) setTimeout(cargarDatos, 10000);
       }
     }
 
