@@ -218,7 +218,7 @@
 <body>
   <main class="card">
     <header class="header">
-      <span class="eyebrow">Mesa de contingencia</span>
+      <span class="eyebrow d-none">Mesa de contingencia</span>
       <h1>Registro de falla</h1>
       <p class="subtitle">Completa los datos del incidente para que el equipo pueda revisarlo.</p>
     </header>
@@ -447,7 +447,7 @@
         form.reset();
         actualizarContador(resumenInput, counterResumen, 70);
         actualizarContador(descripcionInput, counterDescripcion, 750);
-        mostrarEstado("Caso enviado correctamente. Gracias por reportarlo.", "ok");
+        mostrarEstado("¡Tu solicitud ha sido recibida! Nuestro equipo de soporte ya tiene tu reporte en cola y se comunicará contigo por correo o teléfono a la brevedad. Guarda la hora de este envío como tu referencia temporal.", "ok");
       } catch (err) {
         mostrarEstado(`No se pudo enviar el caso: ${err.message}`, "err");
       } finally {
