@@ -13,6 +13,7 @@
       --border: #dbe2ea;
       --accent: #0f4c81;
       --pill: #e2e8f0;
+      --row-hover: #f8fafc;
     }
     * { box-sizing: border-box; }
     body {
@@ -23,7 +24,7 @@
       padding: 24px;
     }
     .topbar {
-      max-width: 1200px;
+      max-width: 1360px;
       margin: 0 auto 20px;
       display: flex;
       flex-wrap: wrap;
@@ -57,59 +58,79 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .grid {
-      max-width: 1200px;
+    .panel {
+      max-width: 1360px;
       margin: 0 auto;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 16px;
-      align-items: start;
-    }
-    .columna {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px;
+      overflow: hidden;
     }
-    .col-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      padding-bottom: 8px;
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 980px;
+      font-size: 0.9rem;
+    }
+    th, td {
+      padding: 12px 14px;
+      text-align: left;
       border-bottom: 1px solid var(--border);
+      vertical-align: top;
     }
-    .col-header h2 { margin: 0; font-size: 1.05rem; }
-    .badge {
+    th {
+      background: #f8fafc;
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    tbody tr:hover { background: var(--row-hover); }
+    tbody tr:last-child td { border-bottom: 0; }
+    .area-pill {
+      display: inline-block;
       background: var(--pill);
+      color: var(--text);
       padding: 2px 9px;
       border-radius: 999px;
-      font-size: 0.82rem;
-      font-weight: 700;
+      font-size: 0.8rem;
+      font-weight: 600;
+      white-space: nowrap;
     }
-    .item {
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-      margin-bottom: 10px;
-      background: #fafbfd;
-    }
-    .item:last-child { margin-bottom: 0; }
-    .item-top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
-    .fecha { color: var(--muted); font-size: 0.78rem; font-weight: 400; white-space: nowrap; }
-    .contacto {
-      margin: 6px 0 0;
-      font-size: 0.84rem;
+    .fecha {
       color: var(--muted);
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px 12px;
+      font-size: 0.82rem;
+      white-space: nowrap;
     }
-    .contacto strong { color: var(--text); }
-    .contacto a { color: var(--accent); text-decoration: none; }
-    .contacto a:hover { text-decoration: underline; }
-    .detalle { margin: 8px 0 0; font-size: 0.9rem; color: #334155; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .vacio { max-width: 1200px; margin: 0 auto; color: var(--muted); }
+    .contacto-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .contacto-stack a {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.84rem;
+    }
+    .contacto-stack a:hover { text-decoration: underline; }
+    .resumen { font-weight: 600; color: var(--text); }
+    .detalle {
+      color: #334155;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      max-width: 440px;
+    }
+    .vacio {
+      padding: 24px;
+      margin: 0;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
@@ -126,7 +147,11 @@
     </div>
   </header>
 
-  <main id="tablero" class="grid"></main>
+  <main class="panel">
+    <div id="tablero" class="table-wrap">
+      <p class="vacio">Cargando casos...</p>
+    </div>
+  </main>
 
   <script>
     const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
@@ -152,68 +177,84 @@
       return String(tel ?? "").replace(/[^\d+]/g, "");
     }
 
+    function aplanarCasos(payload) {
+      const lista = [];
+      for (const [area, items] of Object.entries(payload || {})) {
+        for (const item of items || []) {
+          lista.push({
+            ...item,
+            area: item.area || area
+          });
+        }
+      }
+      lista.sort((a, b) => {
+        const ta = new Date(a.creadoEn || 0).getTime();
+        const tb = new Date(b.creadoEn || 0).getTime();
+        return tb - ta;
+      });
+      return lista;
+    }
+
     function renderizar() {
       const filtro = document.getElementById("buscador").value.trim().toLowerCase();
       const tablero = document.getElementById("tablero");
-      const areas = Object.keys(ultimoPayload);
+      const casos = aplanarCasos(ultimoPayload);
 
-      let totalVisible = 0;
-      const columnasHtml = areas.map((area) => {
-        // Más recientes primero
-        const items = (ultimoPayload[area] || [])
-          .slice()
-          .reverse()
-          .filter((item) => {
-            if (!filtro) return true;
-            const texto = [
-              item.nombreCompleto,
-              item.correoCorporativo,
-              item.telefono,
-              item.resumenFalla,
-              item.descripcionProblema,
-              area
-            ].join(" ").toLowerCase();
-            return texto.includes(filtro);
-          });
+      const filtrados = casos.filter((item) => {
+        if (!filtro) return true;
+        const texto = [
+          item.nombreCompleto,
+          item.correoCorporativo,
+          item.telefono,
+          item.resumenFalla,
+          item.descripcionProblema,
+          item.area
+        ].join(" ").toLowerCase();
+        return texto.includes(filtro);
+      });
 
-        totalVisible += items.length;
-
-        const tarjetas = items.length
-          ? items.map((item) => `
-              <article class="item">
-                <div class="item-top">
-                  <span>${escapar(item.resumenFalla || "Sin resumen")}</span>
-                  <span class="fecha">${escapar(formatearFecha(item.creadoEn))}</span>
-                </div>
-                <div class="contacto">
-                  <strong>${escapar(item.nombreCompleto || "Sin nombre")}</strong>
-                  <a href="mailto:${escapar(item.correoCorporativo)}">${escapar(item.correoCorporativo)}</a>
-                  <a href="tel:${escapar(hrefTelefono(item.telefono))}">${escapar(item.telefono)}</a>
-                </div>
-                <p class="detalle">${escapar(item.descripcionProblema || "Sin descripción")}</p>
-              </article>
-            `).join("")
-          : `<p class="detalle">Sin coincidencias en esta área.</p>`;
-
-        return `
-          <section class="columna">
-            <div class="col-header">
-              <h2>${escapar(area)}</h2>
-              <span class="badge">${items.length}</span>
-            </div>
-            ${tarjetas}
-          </section>
-        `;
-      }).join("");
-
-      if (!areas.length) {
+      if (!casos.length) {
         tablero.innerHTML = `<p class="vacio">Aún no hay casos registrados. Crea el primero desde <a href="./form.html">form.html</a>.</p>`;
+      } else if (!filtrados.length) {
+        tablero.innerHTML = `<p class="vacio">Sin coincidencias para el filtro actual.</p>`;
       } else {
-        tablero.innerHTML = columnasHtml;
+        const filas = filtrados.map((item) => {
+          const telLimpio = hrefTelefono(item.telefono);
+          return `
+            <tr>
+              <td class="fecha">${escapar(formatearFecha(item.creadoEn))}</td>
+              <td><span class="area-pill">${escapar(item.area || "Sin área")}</span></td>
+              <td>
+                <div class="contacto-stack">
+                  <strong>${escapar(item.nombreCompleto || "Sin nombre")}</strong>
+                  <a href="mailto:${escapar(item.correoCorporativo)}">${escapar(item.correoCorporativo || "")}</a>
+                  <a href="tel:${escapar(telLimpio)}">${escapar(item.telefono || "")}</a>
+                </div>
+              </td>
+              <td class="resumen">${escapar(item.resumenFalla || "Sin resumen")}</td>
+              <td class="detalle">${escapar(item.descripcionProblema || "Sin descripción")}</td>
+            </tr>
+          `;
+        }).join("");
+
+        tablero.innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Área</th>
+                <th>Reportante</th>
+                <th>Resumen</th>
+                <th>Descripción</th>
+              </tr>
+            </thead>
+            <tbody>${filas}</tbody>
+          </table>
+        `;
       }
 
       document.getElementById("meta").textContent =
-        `Mostrando ${totalVisible} caso(s) en ${areas.length} área(s) · Actualizado ${new Date().toLocaleTimeString("es-CO")}`;
+        `Mostrando ${filtrados.length} de ${casos.length} caso(s) · Actualizado ${new Date().toLocaleTimeString("es-CO")}`;
     }
 
     async function cargarDatos() {
