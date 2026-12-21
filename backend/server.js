@@ -3,228 +3,152 @@ import express from "express";
 import pg from "pg";
 import XLSX from "xlsx";
 
-const { Pool } = pg;
-
 const app = express();
 const PORT = process.env.PORT || 3000;
-const COOLDOWN_MS = Number(process.env.COOLDOWN_SECONDS || 60) * 1000;
 
 if (!process.env.DATABASE_URL) {
-  console.error("Falta DATABASE_URL en las variables de entorno.");
+  console.error("Falta la variable de entorno DATABASE_URL");
   process.exit(1);
 }
 
-const pool = new Pool({
+const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
 });
+pool.on("error", (err) => console.error("Pool error:", err.message));
 
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
+await pool.query(`
+  CREATE TABLE IF NOT EXISTS respuestas (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    nombre_completo TEXT NOT NULL,
+    correo_corporativo TEXT NOT NULL,
+    area TEXT NOT NULL,
+    telefono TEXT NOT NULL,
+    resumen_falla TEXT NOT NULL,
+    descripcion_problema TEXT NOT NULL,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+  )
+`);
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error("Origen no permitido por CORS"));
-    }
-  })
-);
-app.use(express.json({ limit: "64kb" }));
+app.use(cors());
+app.use(express.json({ limit: "20kb" }));
 
-// Control anti-spam en memoria (complementa el cooldown de 60s del formulario)
-const ultimosEnvios = new Map();
+const COLUMNAS = `
+  id,
+  nombre_completo AS "nombreCompleto",
+  correo_corporativo AS "correoCorporativo",
+  area,
+  telefono,
+  resumen_falla AS "resumenFalla",
+  descripcion_problema AS "descripcionProblema",
+  creado_en AS "creadoEn"
+`;
 
-setInterval(() => {
-  const corte = Date.now() - Math.max(COOLDOWN_MS * 2, 120_000);
-  for (const [clave, ts] of ultimosEnvios.entries()) {
-    if (ts < corte) ultimosEnvios.delete(clave);
+const LIMITES = {
+  nombreCompleto: 120,
+  correoCorporativo: 150,
+  area: 80,
+  telefono: 25,
+  resumenFalla: 70,
+  descripcionProblema: 750
+};
+
+// Copia en memoria: las lecturas no tocan Neon
+let cachePromise = null;
+function obtenerRegistros() {
+  if (!cachePromise) {
+    cachePromise = pool
+      .query(`SELECT ${COLUMNAS} FROM respuestas ORDER BY creado_en ASC`)
+      .then(({ rows }) => rows)
+      .catch((err) => {
+        cachePromise = null;
+        throw err;
+      });
   }
-}, 60_000).unref();
-
-function limpiarTexto(valor, maxLen) {
-  return String(valor ?? "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, maxLen);
+  return cachePromise;
 }
 
-function limpiarMultilinea(valor, maxLen) {
-  return String(valor ?? "")
-    .replace(/\r\n/g, "\n")
-    .trim()
-    .slice(0, maxLen);
-}
-
-function normalizarArea(area) {
-  const limpia = limpiarTexto(area, 80);
-  if (!limpia) return "Sin área";
-  if (limpia.toLowerCase() === "ti") return "TI";
-  return limpia.charAt(0).toUpperCase() + limpia.slice(1);
-}
-
-function obtenerIp(req) {
-  const forwarded = req.headers["x-forwarded-for"];
-  if (typeof forwarded === "string" && forwarded.length > 0) {
-    return forwarded.split(",")[0].trim();
-  }
-  return req.socket?.remoteAddress || "unknown";
-}
-
-function mapRow(row) {
-  return {
-    id: row.id,
-    nombreCompleto: row.nombre_completo,
-    correoCorporativo: row.correo_corporativo,
-    area: row.area,
-    telefono: row.telefono,
-    resumenFalla: row.resumen_falla,
-    descripcionProblema: row.descripcion_problema,
-    resuelto: row.resuelto,
-    creadoEn: row.creado_en,
-    actualizadoEn: row.actualizado_en
-  };
-}
-
-app.get("/health", async (_req, res) => {
-  try {
-    await pool.query("SELECT 1");
-    res.json({ ok: true });
-  } catch {
-    res.status(500).json({ ok: false });
-  }
-});
+app.get("/health", (_req, res) => res.send("ok"));
 
 app.post("/api/respuestas", async (req, res) => {
   const body = req.body ?? {};
+  const datos = {};
 
-  const nombreCompleto = limpiarTexto(body.nombreCompleto, 120);
-  const correoCorporativo = limpiarTexto(body.correoCorporativo, 150).toLowerCase();
-  const area = normalizarArea(body.area);
-  const telefono = limpiarTexto(body.telefono, 25);
-  const resumenFalla = limpiarTexto(body.resumenFalla, 70);
-  const descripcionProblema = limpiarMultilinea(body.descripcionProblema, 750);
-
-  const emailValido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoCorporativo);
-
-  if (!nombreCompleto || !emailValido || !area || !telefono || !resumenFalla || !descripcionProblema) {
-    return res.status(400).json({
-      error: "Verifica que todos los campos obligatorios estén completos y con formato válido."
-    });
+  for (const [campo, max] of Object.entries(LIMITES)) {
+    const valor = String(body[campo] ?? "").trim();
+    if (!valor) return res.status(400).json({ error: `El campo ${campo} es obligatorio` });
+    if (valor.length > max) {
+      return res.status(400).json({ error: `El campo ${campo} supera ${max} caracteres` });
+    }
+    datos[campo] = valor;
   }
 
-  const ip = obtenerIp(req);
-  const ahora = Date.now();
-  const claveIp = `ip:${ip}`;
-  const claveCorreo = `mail:${correoCorporativo}`;
-
-  const ultimo = Math.max(ultimosEnvios.get(claveIp) || 0, ultimosEnvios.get(claveCorreo) || 0);
-
-  if (ahora - ultimo < COOLDOWN_MS) {
-    const restanteSeg = Math.ceil((COOLDOWN_MS - (ahora - ultimo)) / 1000);
-    res.setHeader("Retry-After", String(restanteSeg));
-    return res.status(429).json({
-      error: `Ya se registró un reporte reciente. Espera ${restanteSeg} segundos para enviar otro.`
-    });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(datos.correoCorporativo)) {
+    return res.status(400).json({ error: "El correo no es válido" });
   }
 
   try {
     const { rows } = await pool.query(
-      `INSERT INTO casos (
-         nombre_completo,
-         correo_corporativo,
-         area,
-         telefono,
-         resumen_falla,
-         descripcion_problema,
-         resuelto
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, FALSE)
-       RETURNING *`,
-      [nombreCompleto, correoCorporativo, area, telefono, resumenFalla, descripcionProblema]
+      `INSERT INTO respuestas
+         (nombre_completo, correo_corporativo, area, telefono, resumen_falla, descripcion_problema)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING ${COLUMNAS}`,
+      [
+        datos.nombreCompleto,
+        datos.correoCorporativo,
+        datos.area,
+        datos.telefono,
+        datos.resumenFalla,
+        datos.descripcionProblema
+      ]
     );
+    const nuevo = rows[0];
 
-    ultimosEnvios.set(claveIp, ahora);
-    ultimosEnvios.set(claveCorreo, ahora);
+    if (cachePromise) {
+      try {
+        const lista = await cachePromise;
+        if (!lista.some((r) => r.id === nuevo.id)) lista.push(nuevo);
+      } catch {
+        cachePromise = null;
+      }
+    }
 
-    return res.status(201).json({
-      ok: true,
-      mensaje: "Caso enviado correctamente. Gracias por reportarlo.",
-      caso: mapRow(rows[0])
-    });
+    res.status(201).json(nuevo);
   } catch (err) {
-    console.error("Error al insertar caso:", err);
-    return res.status(500).json({ error: "No se pudo guardar el caso en la base de datos." });
+    console.error("Error al guardar:", err);
+    res.status(500).json({ error: "No se pudo guardar el caso en la base de datos" });
   }
 });
 
 app.get("/api/respuestas/clasificadas", async (_req, res) => {
-  try {
-    const { rows } = await pool.query("SELECT * FROM casos ORDER BY creado_en DESC");
-    const grupos = rows.reduce((acc, row) => {
-      const caso = mapRow(row);
-      const clave = normalizarArea(caso.area);
-      acc[clave] ??= [];
-      acc[clave].push(caso);
-      return acc;
-    }, {});
-
-    res.json(grupos);
-  } catch (err) {
-    console.error("Error al consultar casos:", err);
-    res.status(500).json({ error: "No se pudieron obtener los casos clasificados." });
-  }
-});
-
-app.patch("/api/respuestas/:id/estado", async (req, res) => {
-  const { id } = req.params;
-  const resuelto = Boolean(req.body?.resuelto);
-
-  try {
-    const { rows } = await pool.query(
-      `UPDATE casos
-       SET resuelto = $1, actualizado_en = NOW()
-       WHERE id = $2::uuid
-       RETURNING *`,
-      [resuelto, id]
-    );
-
-    if (!rows.length) {
-      return res.status(404).json({ error: "Caso no encontrado." });
-    }
-
-    res.json(mapRow(rows[0]));
-  } catch (err) {
-    if (err.code === "22P02") {
-      return res.status(400).json({ error: "ID de caso inválido." });
-    }
-    console.error("Error al actualizar estado:", err);
-    res.status(500).json({ error: "No se pudo actualizar el estado del caso." });
-  }
+  const registros = await obtenerRegistros();
+  const grupos = registros.reduce((acc, item) => {
+    const key = item.area || "Sin área";
+    acc[key] ??= [];
+    acc[key].push(item);
+    return acc;
+  }, {});
+  res.json(grupos);
 });
 
 app.get("/api/export.xlsx", async (_req, res) => {
-  try {
-    const { rows } = await pool.query("SELECT * FROM casos ORDER BY creado_en DESC");
-    const hoja = XLSX.utils.json_to_sheet(rows.map(mapRow));
-    const libro = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(libro, hoja, "Casos");
+  const registros = await obtenerRegistros();
+  const hoja = XLSX.utils.json_to_sheet(registros);
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, hoja, "Fallas");
 
-    const buffer = XLSX.write(libro, { type: "buffer", bookType: "xlsx" });
-    res.setHeader("Content-Disposition", 'attachment; filename="casos-contingencia.xlsx"');
-    res.setHeader(
-      "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    );
-    res.send(buffer);
-  } catch (err) {
-    console.error("Error al exportar Excel:", err);
-    res.status(500).json({ error: "No se pudo generar el archivo Excel." });
-  }
+  const buffer = XLSX.write(libro, { type: "buffer", bookType: "xlsx" });
+  res.setHeader("Content-Disposition", 'attachment; filename="fallas.xlsx"');
+  res.setHeader(
+    "Content-Type",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  );
+  res.send(buffer);
+});
+
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: "Error interno del servidor" });
 });
 
 app.listen(PORT, () => {
