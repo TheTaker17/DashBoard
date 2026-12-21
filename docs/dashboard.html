@@ -197,7 +197,7 @@
     document.getElementById("btn-refrescar").addEventListener("click", cargarDatos);
 
     cargarDatos();
-    setInterval(cargarDatos, 5000);
+    setInterval(() => { if (!document.hidden) cargarDatos(); }, 300000);
   </script>
 </body>
 </html>

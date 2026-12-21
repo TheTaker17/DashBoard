@@ -16,6 +16,9 @@ const pool = new pg.Pool({
   ssl: { rejectUnauthorized: false }
 });
 
+// Neon corta las conexiones inactivas; esto evita que el servidor se caiga por eso
+pool.on("error", (err) => console.error("Pool error:", err.message));
+
 await pool.query(`
   CREATE TABLE IF NOT EXISTS respuestas (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -31,6 +34,25 @@ app.use(express.json());
 
 const COLUMNAS = `id, nombre, categoria, detalle, creado_en AS "creadoEn"`;
 
+// ---- Copia en memoria: las lecturas no tocan Neon ----
+let cachePromise = null;
+
+function obtenerRegistros() {
+  if (!cachePromise) {
+    cachePromise = pool
+      .query(`SELECT ${COLUMNAS} FROM respuestas ORDER BY creado_en ASC`)
+      .then(({ rows }) => rows)
+      .catch((err) => {
+        cachePromise = null; // si falla, reintenta en la próxima petición
+        throw err;
+      });
+  }
+  return cachePromise;
+}
+
+// ---- Rutas ----
+app.get("/health", (_req, res) => res.send("ok"));
+
 app.post("/api/respuestas", async (req, res) => {
   const { nombre, categoria, detalle } = req.body ?? {};
   if (!nombre || !categoria) {
@@ -43,15 +65,24 @@ app.post("/api/respuestas", async (req, res) => {
      RETURNING ${COLUMNAS}`,
     [String(nombre).trim(), String(categoria).trim(), String(detalle ?? "").trim()]
   );
+  const nuevo = rows[0];
 
-  res.status(201).json(rows[0]);
+  // Mantener la copia en memoria al día
+  if (cachePromise) {
+    try {
+      const lista = await cachePromise;
+      if (!lista.some((r) => r.id === nuevo.id)) lista.push(nuevo);
+    } catch {
+      cachePromise = null; // se recargará desde Neon en la próxima lectura
+    }
+  }
+
+  res.status(201).json(nuevo);
 });
 
 app.get("/api/respuestas/clasificadas", async (_req, res) => {
-  const { rows } = await pool.query(
-    `SELECT ${COLUMNAS} FROM respuestas ORDER BY creado_en ASC`
-  );
-  const grupos = rows.reduce((acc, item) => {
+  const registros = await obtenerRegistros();
+  const grupos = registros.reduce((acc, item) => {
     const key = item.categoria || "Sin categoría";
     acc[key] ??= [];
     acc[key].push(item);
@@ -61,10 +92,8 @@ app.get("/api/respuestas/clasificadas", async (_req, res) => {
 });
 
 app.get("/api/export.xlsx", async (_req, res) => {
-  const { rows } = await pool.query(
-    `SELECT ${COLUMNAS} FROM respuestas ORDER BY creado_en ASC`
-  );
-  const hoja = XLSX.utils.json_to_sheet(rows);
+  const registros = await obtenerRegistros();
+  const hoja = XLSX.utils.json_to_sheet(registros);
   const libro = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(libro, hoja, "Respuestas");
 
