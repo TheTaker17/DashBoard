@@ -6,6 +6,9 @@ import XLSX from "xlsx";
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Opcional: si defines DASH_TOKEN en Render, para modificar casos se exige esa clave
+const DASH_TOKEN = process.env.DASH_TOKEN || "";
+
 if (!process.env.DATABASE_URL) {
   console.error("Falta la variable de entorno DATABASE_URL");
   process.exit(1);
@@ -30,6 +33,16 @@ await pool.query(`
   )
 `);
 
+// Columnas de gestión del caso. No borra datos: solo agrega lo que falte.
+await pool.query(`
+  ALTER TABLE respuestas
+    ADD COLUMN IF NOT EXISTS estado TEXT NOT NULL DEFAULT 'Abierto',
+    ADD COLUMN IF NOT EXISTS grupo TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS servicio TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS categoria TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS subcategoria TEXT NOT NULL DEFAULT ''
+`);
+
 app.use(cors());
 app.use(express.json({ limit: "20kb" }));
 
@@ -41,6 +54,11 @@ const COLUMNAS = `
   telefono,
   resumen_falla AS "resumenFalla",
   descripcion_problema AS "descripcionProblema",
+  estado,
+  grupo,
+  servicio,
+  categoria,
+  subcategoria,
   creado_en AS "creadoEn"
 `;
 
@@ -52,6 +70,18 @@ const LIMITES = {
   resumenFalla: 70,
   descripcionProblema: 750
 };
+
+const ESTADOS = ["Abierto", "Cerrado"];
+const CAMPOS_EDITABLES = ["estado", "grupo", "servicio", "categoria", "subcategoria"];
+const COLUMNA_DE = {
+  estado: "estado",
+  grupo: "grupo",
+  servicio: "servicio",
+  categoria: "categoria",
+  subcategoria: "subcategoria"
+};
+const MAX_CLASIFICACION = 120;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Copia en memoria: las lecturas no tocan Neon
 let cachePromise = null;
@@ -83,7 +113,7 @@ app.post("/api/respuestas", async (req, res) => {
     datos[campo] = valor;
   }
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(datos.correoCorporativo)) {
+  if (!/^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(datos.correoCorporativo)) {
     return res.status(400).json({ error: "El correo no es válido" });
   }
 
@@ -117,6 +147,65 @@ app.post("/api/respuestas", async (req, res) => {
   } catch (err) {
     console.error("Error al guardar:", err);
     res.status(500).json({ error: "No se pudo guardar el caso en la base de datos" });
+  }
+});
+
+// Actualiza estado y clasificación de un caso
+app.patch("/api/respuestas/:id", async (req, res) => {
+  if (DASH_TOKEN && req.get("x-dash-token") !== DASH_TOKEN) {
+    return res.status(401).json({ error: "Clave de acceso incorrecta" });
+  }
+
+  const { id } = req.params;
+  if (!UUID_RE.test(id)) return res.status(400).json({ error: "ID no válido" });
+
+  const body = req.body ?? {};
+  const sets = [];
+  const valores = [];
+
+  for (const campo of CAMPOS_EDITABLES) {
+    if (!(campo in body)) continue;
+    const valor = String(body[campo] ?? "").trim();
+
+    if (campo === "estado") {
+      if (!ESTADOS.includes(valor)) {
+        return res.status(400).json({ error: "El estado debe ser Abierto o Cerrado" });
+      }
+    } else if (valor.length > MAX_CLASIFICACION) {
+      return res.status(400).json({ error: `El campo ${campo} supera ${MAX_CLASIFICACION} caracteres` });
+    }
+
+    valores.push(valor);
+    sets.push(`${COLUMNA_DE[campo]} = $${valores.length}`);
+  }
+
+  if (!sets.length) return res.status(400).json({ error: "No hay campos para actualizar" });
+
+  valores.push(id);
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE respuestas SET ${sets.join(", ")} WHERE id = $${valores.length} RETURNING ${COLUMNAS}`,
+      valores
+    );
+    if (!rows.length) return res.status(404).json({ error: "Caso no encontrado" });
+    const actualizado = rows[0];
+
+    if (cachePromise) {
+      try {
+        const lista = await cachePromise;
+        const i = lista.findIndex((r) => r.id === actualizado.id);
+        if (i >= 0) lista[i] = actualizado;
+        else cachePromise = null;
+      } catch {
+        cachePromise = null;
+      }
+    }
+
+    res.json(actualizado);
+  } catch (err) {
+    console.error("Error al actualizar:", err);
+    res.status(500).json({ error: "No se pudo actualizar el caso" });
   }
 });
 

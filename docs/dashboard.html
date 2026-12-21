@@ -14,6 +14,11 @@
       --accent: #0f4c81;
       --pill: #e2e8f0;
       --row-hover: #f8fafc;
+      --open-bg: #fef3c7;
+      --open-fg: #92400e;
+      --closed-bg: #dcfce7;
+      --closed-fg: #166534;
+      --err-fg: #b91c1c;
     }
     * { box-sizing: border-box; }
     body {
@@ -24,7 +29,7 @@
       padding: 24px;
     }
     .topbar {
-      max-width: 1360px;
+      max-width: 1580px;
       margin: 0 auto 20px;
       display: flex;
       flex-wrap: wrap;
@@ -40,8 +45,8 @@
       gap: 10px;
       align-items: center;
     }
-    input[type="search"], button, .btn-link {
-      padding: 9px 13px;
+    input[type="search"], input[type="password"], select, button, .btn-link {
+      padding: 9px 12px;
       border-radius: 8px;
       border: 1px solid var(--border);
       font-size: 0.9rem;
@@ -50,7 +55,8 @@
       color: var(--text);
       text-decoration: none;
     }
-    input[type="search"] { min-width: 280px; }
+    input[type="search"] { min-width: 260px; }
+    input[type="password"] { width: 170px; }
     button, .btn-link.primary {
       background: var(--accent);
       color: #fff;
@@ -58,8 +64,14 @@
       font-weight: 600;
       cursor: pointer;
     }
+    button.secondary {
+      background: #fff;
+      color: var(--text);
+      border-color: var(--border);
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
     .panel {
-      max-width: 1360px;
+      max-width: 1580px;
       margin: 0 auto;
       background: var(--card);
       border: 1px solid var(--border);
@@ -73,11 +85,11 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 980px;
-      font-size: 0.9rem;
+      min-width: 1380px;
+      font-size: 0.88rem;
     }
     th, td {
-      padding: 12px 14px;
+      padding: 11px 12px;
       text-align: left;
       border-bottom: 1px solid var(--border);
       vertical-align: top;
@@ -85,7 +97,7 @@
     th {
       background: #f8fafc;
       color: var(--muted);
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       font-weight: 700;
@@ -99,33 +111,127 @@
       color: var(--text);
       padding: 2px 9px;
       border-radius: 999px;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
       white-space: nowrap;
     }
+    .estado-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 118px;
+    }
+    .estado-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      width: fit-content;
+    }
+    .estado-badge::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .estado-badge.abierto { background: var(--open-bg); color: var(--open-fg); }
+    .estado-badge.cerrado { background: var(--closed-bg); color: var(--closed-fg); }
+    .estado-box select {
+      padding: 5px 8px;
+      font-size: 0.82rem;
+    }
     .fecha {
       color: var(--muted);
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       white-space: nowrap;
     }
     .contacto-stack {
       display: flex;
       flex-direction: column;
       gap: 2px;
+      min-width: 170px;
     }
     .contacto-stack a {
       color: var(--accent);
       text-decoration: none;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
     }
     .contacto-stack a:hover { text-decoration: underline; }
-    .resumen { font-weight: 600; color: var(--text); }
+    .resumen { font-weight: 600; color: var(--text); min-width: 180px; }
     .detalle {
       color: #334155;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
-      max-width: 440px;
+      min-width: 240px;
+      max-width: 360px;
     }
+    .combo {
+      position: relative;
+      min-width: 165px;
+    }
+    .combo-input {
+      width: 100%;
+      padding: 6px 28px 6px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      font-size: 0.83rem;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+    }
+    .combo-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .combo-toggle {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 2px 5px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .combo-menu {
+      position: fixed;
+      z-index: 50;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+      max-height: 210px;
+      overflow-y: auto;
+      display: none;
+    }
+    .combo-menu.open { display: block; }
+    .combo-option {
+      padding: 7px 10px;
+      font-size: 0.83rem;
+      cursor: pointer;
+    }
+    .combo-option:hover, .combo-option.active {
+      background: #eff6ff;
+      color: var(--accent);
+    }
+    .combo-empty {
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .save-hint {
+      margin-top: 4px;
+      font-size: 0.74rem;
+      color: var(--muted);
+      min-height: 1em;
+    }
+    .save-hint.err { color: var(--err-fg); }
     .vacio {
       padding: 24px;
       margin: 0;
@@ -140,7 +246,13 @@
       <div id="meta" class="meta">Esperando datos...</div>
     </div>
     <div class="controls">
-      <input id="buscador" type="search" placeholder="Buscar por nombre, correo, área, resumen o descripción..." />
+      <input id="buscador" type="search" placeholder="Buscar por nombre, correo, área, estado, grupo, servicio..." />
+      <select id="filtro-estado" aria-label="Filtrar por estado">
+        <option value="">Todos los estados</option>
+        <option value="Abierto">Abierto</option>
+        <option value="Cerrado">Cerrado</option>
+      </select>
+      <input id="dash-token" type="password" placeholder="Token (opcional)" autocomplete="off" />
       <button id="btn-refrescar" type="button">Actualizar</button>
       <a class="btn-link" id="btn-export" href="#">Exportar .xlsx</a>
       <a class="btn-link primary" href="./form.html">+ Nuevo caso</a>
@@ -153,13 +265,33 @@
     </div>
   </main>
 
+  <div id="combo-menu" class="combo-menu" role="listbox"></div>
+
   <script>
     const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
       ? "http://127.0.0.1:3000"
       : "https://dashboard-node-ohy0.onrender.com";
     document.getElementById("btn-export").href = `${API_URL}/api/export.xlsx`;
 
+    // Catálogos base para búsqueda rápida (además se suman los valores ya guardados en Neon)
+    const CATALOGOS_BASE = {
+      grupo: ["Mesa de Ayuda", "Soporte Nivel 2", "Infraestructura", "Redes", "Aplicaciones", "Seguridad"],
+      servicio: ["Correo Corporativo", "VPN", "ERP / Facturación", "Portal Web", "Telefonía", "Estación de Trabajo"],
+      categoria: ["Incidente", "Acceso / Permisos", "Rendimiento", "Disponibilidad", "Configuración"],
+      subcategoria: ["Caída total", "Lentitud", "Error de autenticación", "Sincronización", "Hardware"]
+    };
+
+    const TOKEN_KEY = "contingencia_dash_token";
+    const tokenInput = document.getElementById("dash-token");
+    tokenInput.value = sessionStorage.getItem(TOKEN_KEY) || "";
+    tokenInput.addEventListener("change", () => {
+      sessionStorage.setItem(TOKEN_KEY, tokenInput.value.trim());
+    });
+
     let ultimoPayload = {};
+    const estadoGuardadoPorFila = new Map();
+    let comboActivo = null;
+    const menuEl = document.getElementById("combo-menu");
 
     function escapar(texto) {
       const div = document.createElement("div");
@@ -183,24 +315,144 @@
         for (const item of items || []) {
           lista.push({
             ...item,
-            area: item.area || area
+            area: item.area || area,
+            estado: item.estado === "Cerrado" ? "Cerrado" : "Abierto",
+            grupo: item.grupo || "",
+            servicio: item.servicio || "",
+            categoria: item.categoria || "",
+            subcategoria: item.subcategoria || ""
           });
         }
       }
-      lista.sort((a, b) => {
-        const ta = new Date(a.creadoEn || 0).getTime();
-        const tb = new Date(b.creadoEn || 0).getTime();
-        return tb - ta;
-      });
+      lista.sort((a, b) => new Date(b.creadoEn || 0).getTime() - new Date(a.creadoEn || 0).getTime());
       return lista;
     }
 
+    function obtenerOpcionesCampo(campo, casos) {
+      const set = new Set(CATALOGOS_BASE[campo] || []);
+      for (const c of casos) {
+        const val = String(c[campo] || "").trim();
+        if (val) set.add(val);
+      }
+      return Array.from(set).sort((a, b) => a.localeCompare(b, "es"));
+    }
+
+    function cerrarCombo() {
+      menuEl.classList.remove("open");
+      menuEl.innerHTML = "";
+      comboActivo = null;
+    }
+
+    function posicionarCombo(input) {
+      const rect = input.getBoundingClientRect();
+      menuEl.style.left = `${rect.left}px`;
+      menuEl.style.width = `${Math.max(rect.width, 210)}px`;
+      const espacioAbajo = window.innerHeight - rect.bottom;
+      if (espacioAbajo < 220 && rect.top > 220) {
+        menuEl.style.top = "auto";
+        menuEl.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+      } else {
+        menuEl.style.bottom = "auto";
+        menuEl.style.top = `${rect.bottom + 4}px`;
+      }
+    }
+
+    function abrirCombo(input, id, campo, casos) {
+      const opciones = obtenerOpcionesCampo(campo, casos);
+      const query = input.value.trim().toLowerCase();
+      const filtradas = query
+        ? opciones.filter((op) => op.toLowerCase().includes(query))
+        : opciones;
+
+      comboActivo = { input, id, campo };
+      posicionarCombo(input);
+
+      if (!filtradas.length) {
+        menuEl.innerHTML = `<div class="combo-empty">Sin coincidencias. Puedes escribir un valor nuevo y guardar.</div>`;
+      } else {
+        menuEl.innerHTML = filtradas
+          .map((op) => `<div class="combo-option" data-val="${escapar(op)}">${escapar(op)}</div>`)
+          .join("");
+      }
+
+      menuEl.classList.add("open");
+    }
+
+    async function guardarCampo(id, campo, valor, hintEl) {
+      const limpio = String(valor ?? "").trim();
+      const headers = { "Content-Type": "application/json" };
+      const token = tokenInput.value.trim();
+      if (token) headers["x-dash-token"] = token;
+
+      if (hintEl) {
+        hintEl.textContent = "Guardando...";
+        hintEl.classList.remove("err");
+      }
+
+      try {
+        const res = await fetch(`${API_URL}/api/respuestas/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ [campo]: limpio })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+        // Sincroniza caché local del payload para que filtros y re-renders conserven el valor
+        for (const items of Object.values(ultimoPayload || {})) {
+          const target = (items || []).find((r) => r.id === id);
+          if (target) {
+            target[campo] = data[campo] ?? limpio;
+            if (data.estado) target.estado = data.estado;
+          }
+        }
+
+        if (hintEl) {
+          hintEl.textContent = "Guardado";
+          setTimeout(() => {
+            if (hintEl.textContent === "Guardado") hintEl.textContent = "";
+          }, 1800);
+        }
+        return data;
+      } catch (err) {
+        if (hintEl) {
+          hintEl.textContent = err.message;
+          hintEl.classList.add("err");
+        }
+        throw err;
+      }
+    }
+
+    function renderComboCell(caso, campo, placeholder) {
+      return `
+        <td>
+          <div class="combo">
+            <input
+              type="text"
+              class="combo-input"
+              data-id="${escapar(caso.id)}"
+              data-campo="${campo}"
+              value="${escapar(caso[campo] || "")}"
+              placeholder="${escapar(placeholder)}"
+              maxlength="120"
+              autocomplete="off"
+            />
+            <button type="button" class="combo-toggle" data-toggle-campo="${campo}" aria-label="Ver opciones">▾</button>
+          </div>
+          <div class="save-hint" data-hint="${escapar(caso.id)}-${campo}"></div>
+        </td>
+      `;
+    }
+
     function renderizar() {
+      cerrarCombo();
       const filtro = document.getElementById("buscador").value.trim().toLowerCase();
+      const filtroEstado = document.getElementById("filtro-estado").value;
       const tablero = document.getElementById("tablero");
       const casos = aplanarCasos(ultimoPayload);
 
       const filtrados = casos.filter((item) => {
+        if (filtroEstado && item.estado !== filtroEstado) return false;
         if (!filtro) return true;
         const texto = [
           item.nombreCompleto,
@@ -208,7 +460,12 @@
           item.telefono,
           item.resumenFalla,
           item.descripcionProblema,
-          item.area
+          item.area,
+          item.estado,
+          item.grupo,
+          item.servicio,
+          item.categoria,
+          item.subcategoria
         ].join(" ").toLowerCase();
         return texto.includes(filtro);
       });
@@ -220,8 +477,19 @@
       } else {
         const filas = filtrados.map((item) => {
           const telLimpio = hrefTelefono(item.telefono);
+          const esCerrado = item.estado === "Cerrado";
           return `
-            <tr>
+            <tr data-row-id="${escapar(item.id)}">
+              <td>
+                <div class="estado-box">
+                  <span class="estado-badge ${esCerrado ? "cerrado" : "abierto"}">${escapar(item.estado)}</span>
+                  <select class="estado-select" data-id="${escapar(item.id)}" aria-label="Cambiar estado">
+                    <option value="Abierto" ${!esCerrado ? "selected" : ""}>Abierto</option>
+                    <option value="Cerrado" ${esCerrado ? "selected" : ""}>Cerrado</option>
+                  </select>
+                  <div class="save-hint" data-hint="${escapar(item.id)}-estado"></div>
+                </div>
+              </td>
               <td class="fecha">${escapar(formatearFecha(item.creadoEn))}</td>
               <td><span class="area-pill">${escapar(item.area || "Sin área")}</span></td>
               <td>
@@ -233,6 +501,10 @@
               </td>
               <td class="resumen">${escapar(item.resumenFalla || "Sin resumen")}</td>
               <td class="detalle">${escapar(item.descripcionProblema || "Sin descripción")}</td>
+              ${renderComboCell(item, "grupo", "Buscar grupo...")}
+              ${renderComboCell(item, "servicio", "Buscar servicio...")}
+              ${renderComboCell(item, "categoria", "Buscar categoría...")}
+              ${renderComboCell(item, "subcategoria", "Buscar sub-categoría...")}
             </tr>
           `;
         }).join("");
@@ -241,11 +513,16 @@
           <table>
             <thead>
               <tr>
+                <th>Estado</th>
                 <th>Fecha</th>
                 <th>Área</th>
                 <th>Reportante</th>
                 <th>Resumen</th>
                 <th>Descripción</th>
+                <th>Grupo</th>
+                <th>Servicio</th>
+                <th>Categoría</th>
+                <th>Sub-categoría</th>
               </tr>
             </thead>
             <tbody>${filas}</tbody>
@@ -253,8 +530,10 @@
         `;
       }
 
+      const abiertos = casos.filter((c) => c.estado !== "Cerrado").length;
+      const cerrados = casos.length - abiertos;
       document.getElementById("meta").textContent =
-        `Mostrando ${filtrados.length} de ${casos.length} caso(s) · Actualizado ${new Date().toLocaleTimeString("es-CO")}`;
+        `Mostrando ${filtrados.length} de ${casos.length} caso(s) (Abiertos: ${abiertos}, Cerrados: ${cerrados}) · Actualizado ${new Date().toLocaleTimeString("es-CO")}`;
     }
 
     async function cargarDatos() {
@@ -272,7 +551,116 @@
       }
     }
 
+    document.getElementById("tablero").addEventListener("change", async (e) => {
+      const select = e.target.closest(".estado-select");
+      if (!select) return;
+      const id = select.dataset.id;
+      const nuevoEstado = select.value;
+      const row = select.closest("tr");
+      const badge = row?.querySelector(".estado-badge");
+      const hint = row?.querySelector(`[data-hint="${CSS.escape(id)}-estado"]`);
+
+      select.disabled = true;
+      try {
+        const data = await guardarCampo(id, "estado", nuevoEstado, hint);
+        const finalEstado = data.estado === "Cerrado" ? "Cerrado" : "Abierto";
+        if (badge) {
+          badge.textContent = finalEstado;
+          badge.className = `estado-badge ${finalEstado === "Cerrado" ? "cerrado" : "abierto"}`;
+        }
+      } catch {
+        const prev = estadoGuardadoPorFila.get(id) || (nuevoEstado === "Cerrado" ? "Abierto" : "Cerrado");
+        select.value = prev;
+      } finally {
+        select.disabled = false;
+      }
+    });
+
+    document.getElementById("tablero").addEventListener("focusin", (e) => {
+      const input = e.target.closest(".combo-input");
+      if (!input) return;
+      estadoGuardadoPorFila.set(`${input.dataset.id}:${input.dataset.campo}`, input.value);
+      abrirCombo(input, input.dataset.id, input.dataset.campo, aplanarCasos(ultimoPayload));
+    });
+
+    document.getElementById("tablero").addEventListener("input", (e) => {
+      const input = e.target.closest(".combo-input");
+      if (!input) return;
+      abrirCombo(input, input.dataset.id, input.dataset.campo, aplanarCasos(ultimoPayload));
+    });
+
+    document.getElementById("tablero").addEventListener("click", (e) => {
+      const toggle = e.target.closest(".combo-toggle");
+      if (!toggle) return;
+      const input = toggle.parentElement.querySelector(".combo-input");
+      if (!input) return;
+      input.focus();
+      abrirCombo(input, input.dataset.id, input.dataset.campo, aplanarCasos(ultimoPayload));
+    });
+
+    document.getElementById("tablero").addEventListener("focusout", async (e) => {
+      const input = e.target.closest(".combo-input");
+      if (!input) return;
+      const id = input.dataset.id;
+      const campo = input.dataset.campo;
+      const clave = `${id}:${campo}`;
+      const anterior = estadoGuardadoPorFila.get(clave) ?? "";
+      const actual = input.value.trim();
+
+      setTimeout(() => {
+        if (document.activeElement !== menuEl && !menuEl.contains(document.activeElement)) {
+          if (comboActivo?.input === input) cerrarCombo();
+        }
+      }, 140);
+
+      if (actual === anterior) return;
+      const hint = document.querySelector(`[data-hint="${CSS.escape(id)}-${campo}"]`);
+      try {
+        const data = await guardarCampo(id, campo, actual, hint);
+        const guardado = data[campo] ?? actual;
+        input.value = guardado;
+        estadoGuardadoPorFila.set(clave, guardado);
+      } catch {
+        input.value = anterior;
+      }
+    });
+
+    menuEl.addEventListener("mousedown", async (e) => {
+      const option = e.target.closest(".combo-option");
+      if (!option || !comboActivo) return;
+      e.preventDefault();
+      const { input, id, campo } = comboActivo;
+      const valor = option.dataset.val || "";
+      const clave = `${id}:${campo}`;
+      const anterior = estadoGuardadoPorFila.get(clave) ?? "";
+
+      input.value = valor;
+      cerrarCombo();
+
+      if (valor === anterior) return;
+      const hint = document.querySelector(`[data-hint="${CSS.escape(id)}-${campo}"]`);
+      try {
+        const data = await guardarCampo(id, campo, valor, hint);
+        const guardado = data[campo] ?? valor;
+        input.value = guardado;
+        estadoGuardadoPorFila.set(clave, guardado);
+      } catch {
+        input.value = anterior;
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".combo") && !menuEl.contains(e.target)) {
+        cerrarCombo();
+      }
+    });
+
+    window.addEventListener("scroll", () => {
+      if (comboActivo) posicionarCombo(comboActivo.input);
+    }, true);
+
     document.getElementById("buscador").addEventListener("input", renderizar);
+    document.getElementById("filtro-estado").addEventListener("change", renderizar);
     document.getElementById("btn-refrescar").addEventListener("click", cargarDatos);
 
     cargarDatos();
