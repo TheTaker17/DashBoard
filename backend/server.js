@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import cors from "cors";
 import express from "express";
 import pg from "pg";
@@ -6,8 +7,96 @@ import XLSX from "xlsx";
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Opcional: si defines DASH_TOKEN en Render, para modificar casos se exige esa clave
-const DASH_TOKEN = process.env.DASH_TOKEN || "";
+// ---------- Acceso al dashboard ----------
+// Variables de entorno en Render:
+//   DASH_USUARIOS  -> JSON con usuario y clave, ej.: {"ana":"clave-larga-1","luis":"clave-larga-2"}
+//   SESSION_SECRET -> texto largo y aleatorio con el que se firman las sesiones
+// Las sesiones son "sin estado" (token firmado): no consumen la base de datos.
+app.set("trust proxy", 1);
+
+function cargarUsuarios() {
+  const mapa = new Map();
+  try {
+    const crudo = JSON.parse(process.env.DASH_USUARIOS || "{}");
+    for (const [usuario, clave] of Object.entries(crudo)) {
+      const u = String(usuario).trim().toLowerCase();
+      const c = String(clave ?? "");
+      if (u && c) mapa.set(u, c);
+    }
+  } catch {
+    console.error('DASH_USUARIOS no es un JSON válido. Ejemplo: {"ana":"clave-larga"}');
+  }
+  return mapa;
+}
+
+const USUARIOS = cargarUsuarios();
+if (!USUARIOS.size) {
+  console.warn("No hay usuarios en DASH_USUARIOS: el dashboard quedará bloqueado");
+}
+
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+if (!process.env.SESSION_SECRET) {
+  console.warn("SESSION_SECRET no está definido: las sesiones se cerrarán en cada reinicio del servidor");
+}
+const SESION_HORAS = 12;
+
+function hash(texto) {
+  return crypto.createHash("sha256").update(String(texto)).digest();
+}
+function iguales(a, b) {
+  return crypto.timingSafeEqual(hash(a), hash(b));
+}
+function firmar(texto) {
+  return crypto.createHmac("sha256", SESSION_SECRET).update(texto).digest("base64url");
+}
+
+function crearToken(usuario) {
+  const expiraEn = Date.now() + SESION_HORAS * 60 * 60 * 1000;
+  const cuerpo = Buffer.from(JSON.stringify({ u: usuario, exp: expiraEn })).toString("base64url");
+  return { token: `${cuerpo}.${firmar(cuerpo)}`, expiraEn };
+}
+
+function leerToken(token) {
+  const [cuerpo, firma] = String(token ?? "").split(".");
+  if (!cuerpo || !firma) return null;
+  if (!iguales(firma, firmar(cuerpo))) return null;
+  try {
+    const datos = JSON.parse(Buffer.from(cuerpo, "base64url").toString("utf8"));
+    if (!datos.exp || datos.exp < Date.now()) return null;
+    if (!USUARIOS.has(datos.u)) return null;
+    return datos;
+  } catch {
+    return null;
+  }
+}
+
+function requerirSesion(req, res, next) {
+  const m = /^Bearer (.+)$/.exec(req.get("authorization") ?? "");
+  const sesion = m ? leerToken(m[1]) : null;
+  if (!sesion) return res.status(401).json({ error: "Sesión no válida o vencida" });
+  req.usuario = sesion.u;
+  next();
+}
+
+// Límite de intentos fallidos por IP (en memoria)
+const fallosPorIp = new Map();
+const VENTANA_MS = 15 * 60 * 1000;
+const MAX_FALLOS = 8;
+
+function estaBloqueada(ip) {
+  const f = fallosPorIp.get(ip);
+  if (!f) return false;
+  if (Date.now() - f.desde > VENTANA_MS) {
+    fallosPorIp.delete(ip);
+    return false;
+  }
+  return f.n >= MAX_FALLOS;
+}
+function registrarFallo(ip) {
+  const f = fallosPorIp.get(ip);
+  if (!f || Date.now() - f.desde > VENTANA_MS) fallosPorIp.set(ip, { n: 1, desde: Date.now() });
+  else f.n++;
+}
 
 if (!process.env.DATABASE_URL) {
   console.error("Falta la variable de entorno DATABASE_URL");
@@ -141,6 +230,32 @@ function obtenerRegistros() {
 
 app.get("/health", (_req, res) => res.send("ok"));
 
+// Inicio de sesión del dashboard
+app.post("/api/login", (req, res) => {
+  if (!USUARIOS.size) {
+    return res.status(503).json({ error: "El acceso al dashboard no está configurado en el servidor" });
+  }
+  const ip = req.ip;
+  if (estaBloqueada(ip)) {
+    return res.status(429).json({ error: "Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo." });
+  }
+
+  const usuario = String(req.body?.usuario ?? "").trim().toLowerCase();
+  const clave = String(req.body?.clave ?? "");
+  const esperada = USUARIOS.get(usuario);
+  // Siempre se compara, exista o no el usuario, para no revelar cuáles existen
+  const claveOk = iguales(clave, esperada ?? crypto.randomBytes(16).toString("hex"));
+
+  if (esperada === undefined || !claveOk) {
+    registrarFallo(ip);
+    return res.status(401).json({ error: "Usuario o contraseña incorrectos" });
+  }
+
+  fallosPorIp.delete(ip);
+  const { token, expiraEn } = crearToken(usuario);
+  res.json({ token, usuario, expiraEn });
+});
+
 app.post("/api/respuestas", async (req, res) => {
   const body = req.body ?? {};
   const datos = {};
@@ -192,11 +307,7 @@ app.post("/api/respuestas", async (req, res) => {
 });
 
 // Actualiza estado y clasificación de un caso
-app.patch("/api/respuestas/:id", async (req, res) => {
-  if (DASH_TOKEN && req.get("x-dash-token") !== DASH_TOKEN) {
-    return res.status(401).json({ error: "Clave de acceso incorrecta" });
-  }
-
+app.patch("/api/respuestas/:id", requerirSesion, async (req, res) => {
   const { id } = req.params;
   if (!UUID_RE.test(id)) return res.status(400).json({ error: "ID no válido" });
 
@@ -234,6 +345,7 @@ app.patch("/api/respuestas/:id", async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ error: "Caso no encontrado" });
     const actualizado = rows[0];
+    console.log(`Caso ${actualizado.codigo} actualizado por ${req.usuario}`);
 
     if (cachePromise) {
       try {
@@ -253,7 +365,7 @@ app.patch("/api/respuestas/:id", async (req, res) => {
   }
 });
 
-app.get("/api/respuestas/clasificadas", async (_req, res) => {
+app.get("/api/respuestas/clasificadas", requerirSesion, async (_req, res) => {
   const registros = await obtenerRegistros();
   const grupos = registros.reduce((acc, item) => {
     const key = item.area || "Sin área";
@@ -264,7 +376,7 @@ app.get("/api/respuestas/clasificadas", async (_req, res) => {
   res.json(grupos);
 });
 
-app.get("/api/export.xlsx", async (_req, res) => {
+app.get("/api/export.xlsx", requerirSesion, async (_req, res) => {
   const registros = await obtenerRegistros();
   // El número de caso va primero; el UUID interno no se exporta
   const filas = registros.map(({ id, consecutivo, codigo, ...resto }) => ({ codigo, ...resto }));
