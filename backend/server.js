@@ -131,6 +131,12 @@ async function verificarTurnstile(token, ip) {
   }
 }
 
+// Evita Formula Injection al abrir el .xlsx en Excel (=, +, -, @, tab, CR)
+function sanitizarCeldaExcel(valor) {
+  if (typeof valor !== "string") return valor;
+  return /^[=+\-@\t\r]/.test(valor) ? `'${valor}` : valor;
+}
+
 if (!process.env.DATABASE_URL) {
   console.error("Falta la variable de entorno DATABASE_URL");
   process.exit(1);
@@ -449,7 +455,14 @@ app.get("/api/respuestas/clasificadas", requerirSesion, async (_req, res) => {
 app.get("/api/export.xlsx", requerirSesion, async (_req, res) => {
   try {
     const registros = await obtenerRegistros();
-    const filas = registros.map(({ id, consecutivo, codigo, ...resto }) => ({ codigo, ...resto }));
+    const filas = registros.map(({ id, consecutivo, codigo, ...resto }) => {
+      const limpia = { codigo };
+      for (const [k, v] of Object.entries(resto)) {
+        limpia[k] = sanitizarCeldaExcel(v);
+      }
+      return limpia;
+    });
+
     const hoja = XLSX.utils.json_to_sheet(filas);
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, hoja, "Fallas");
