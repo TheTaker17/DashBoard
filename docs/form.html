@@ -592,7 +592,7 @@
         if (data.codigo) {
           casoNumero.textContent = data.codigo;
           casoBox.hidden = false;
-          mostrarEstado("¡Tu solicitud ha sido recibida! Nuestro equipo de soporte ya tiene tu reporte en cola y se comunicará contigo por correo o teléfono a la brevedad. Conserva tu número de caso para cualquier seguimiento.", "ok");
+          mostrarEstado(`¡Tu solicitud ha sido recibida! Tu número de caso es ${data.codigo}. Nuestro equipo de soporte ya tiene tu reporte en cola y se comunicará contigo por correo o teléfono a la brevedad. Conserva este número para cualquier seguimiento.`, "ok");
         } else {
           mostrarEstado("¡Tu solicitud ha sido recibida! Nuestro equipo de soporte ya tiene tu reporte en cola y se comunicará contigo por correo o teléfono a la brevedad. Guarda la hora de este envío como tu referencia temporal.", "ok");
         }
