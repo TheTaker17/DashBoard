@@ -11,7 +11,7 @@ const PORT = process.env.PORT || 3000;
 // Variables de entorno en Render:
 //   DASH_USUARIOS  -> JSON con usuario y clave, ej.: {"ana":"clave-larga-1","luis":"clave-larga-2"}
 //   SESSION_SECRET -> texto largo y aleatorio con el que se firman las sesiones
-// Las sesiones son "sin estado" (token firmado): no consumen la base de datos.
+//   TURNSTILE_SECRET_KEY -> clave secreta de Cloudflare Turnstile para validar POST /api/respuestas
 app.set("trust proxy", 1);
 
 function cargarUsuarios() {
@@ -40,11 +40,18 @@ if (!process.env.SESSION_SECRET) {
 }
 const SESION_HORAS = 12;
 
+const TURNSTILE_SECRET_KEY = String(process.env.TURNSTILE_SECRET_KEY ?? "").trim();
+if (!TURNSTILE_SECRET_KEY) {
+  console.warn("TURNSTILE_SECRET_KEY no está definido: se omitirá la validación remota de Turnstile");
+}
+
 function hash(texto) {
   return crypto.createHash("sha256").update(String(texto)).digest();
 }
 function iguales(a, b) {
-  return crypto.timingSafeEqual(hash(a), hash(b));
+  const ha = hash(a);
+  const hb = hash(b);
+  return ha.length === hb.length && crypto.timingSafeEqual(ha, hb);
 }
 function firmar(texto) {
   return crypto.createHmac("sha256", SESSION_SECRET).update(texto).digest("base64url");
@@ -57,7 +64,9 @@ function crearToken(usuario) {
 }
 
 function leerToken(token) {
-  const [cuerpo, firma] = String(token ?? "").split(".");
+  const partes = String(token ?? "").split(".");
+  if (partes.length !== 2) return null;
+  const [cuerpo, firma] = partes;
   if (!cuerpo || !firma) return null;
   if (!iguales(firma, firmar(cuerpo))) return null;
   try {
@@ -98,6 +107,36 @@ function registrarFallo(ip) {
   else f.n++;
 }
 
+async function verificarTurnstile(token, ip) {
+  if (!TURNSTILE_SECRET_KEY) return true;
+  const limpio = String(token ?? "").trim();
+  if (!limpio) return false;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const formData = new URLSearchParams();
+    formData.append("secret", TURNSTILE_SECRET_KEY);
+    formData.append("response", limpio);
+    if (ip) formData.append("remoteip", ip);
+
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body: formData,
+      signal: controller.signal
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data?.success);
+  } catch (err) {
+    console.error("Error verificando Turnstile:", err.message);
+    return false;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 if (!process.env.DATABASE_URL) {
   console.error("Falta la variable de entorno DATABASE_URL");
   process.exit(1);
@@ -134,7 +173,6 @@ await pool.query(`
 `);
 
 // Consecutivo de caso: número correlativo único para dar seguimiento (CASO-0001, CASO-0002...).
-// Es idempotente: numera los casos que ya existen por fecha de creación y nunca repite números.
 await pool.query(`
   CREATE SEQUENCE IF NOT EXISTS respuestas_consecutivo_seq;
   ALTER TABLE respuestas ADD COLUMN IF NOT EXISTS consecutivo INTEGER;
@@ -167,7 +205,6 @@ await pool.query(`
 app.use(cors());
 app.use(express.json({ limit: "20kb" }));
 
-// Prefijo del número de caso que se entrega al usuario (CASO-0001)
 const PREFIJO_CASO = "CASO";
 const CODIGO_SQL = `'${PREFIJO_CASO}-' || CASE WHEN consecutivo < 10000 THEN lpad(consecutivo::text, 4, '0') ELSE consecutivo::text END`;
 
@@ -243,7 +280,6 @@ app.post("/api/login", (req, res) => {
   const usuario = String(req.body?.usuario ?? "").trim().toLowerCase();
   const clave = String(req.body?.clave ?? "");
   const esperada = USUARIOS.get(usuario);
-  // Siempre se compara, exista o no el usuario, para no revelar cuáles existen
   const claveOk = iguales(clave, esperada ?? crypto.randomBytes(16).toString("hex"));
 
   if (esperada === undefined || !claveOk) {
@@ -271,6 +307,11 @@ app.post("/api/respuestas", async (req, res) => {
 
   if (!/^[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+$/.test(datos.correoCorporativo)) {
     return res.status(400).json({ error: "El correo no es válido" });
+  }
+
+  const captchaOk = await verificarTurnstile(body.captchaToken, req.ip);
+  if (!captchaOk) {
+    return res.status(400).json({ error: "Verificación anti-bot inválida o expirada" });
   }
 
   try {
@@ -378,7 +419,6 @@ app.get("/api/respuestas/clasificadas", requerirSesion, async (_req, res) => {
 
 app.get("/api/export.xlsx", requerirSesion, async (_req, res) => {
   const registros = await obtenerRegistros();
-  // El número de caso va primero; el UUID interno no se exporta
   const filas = registros.map(({ id, consecutivo, codigo, ...resto }) => ({ codigo, ...resto }));
   const hoja = XLSX.utils.json_to_sheet(filas);
   const libro = XLSX.utils.book_new();

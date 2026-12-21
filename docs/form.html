@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Reportar falla — Contingencia</title>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <style>
     :root {
       --bg: #eef2f6;
@@ -49,19 +50,6 @@
       margin-bottom: 24px;
       padding-bottom: 16px;
       border-bottom: 1px solid #e2e8f0;
-    }
-
-    .eyebrow {
-      display: inline-block;
-      font-size: 0.75rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--accent);
-      background: #e6f0f8;
-      padding: 4px 10px;
-      border-radius: 999px;
-      margin-bottom: 10px;
     }
 
     h1 {
@@ -190,6 +178,22 @@
 
     .consent-link:hover {
       color: var(--accent-hover);
+    }
+
+    .captcha-field {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      display: flex;
+      justify-content: center;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .captcha-field.invalid {
+      border-color: #dc2626;
+      background: var(--err-bg);
     }
 
     .actions {
@@ -413,6 +417,18 @@
         </label>
       </div>
 
+      <div id="captcha-box" class="captcha-field">
+        <div
+          id="turnstile-widget"
+          class="cf-turnstile"
+          data-sitekey="0x4AAAAAAG6vwWnaTrEx5PqY"
+          data-theme="light"
+          data-callback="onCaptchaOk"
+          data-expired-callback="onCaptchaReset"
+          data-error-callback="onCaptchaReset"
+        ></div>
+      </div>
+
       <div class="actions">
         <div class="btn-group">
           <button id="btn-enviar" type="submit">Enviar caso</button>
@@ -452,11 +468,37 @@
     const descripcionInput = document.getElementById("descripcionProblema");
     const autorizacionInput = document.getElementById("autorizacionDatos");
     const consentBox = document.getElementById("consent-box");
+    const captchaBox = document.getElementById("captcha-box");
     const counterResumen = document.getElementById("counter-resumen");
     const counterDescripcion = document.getElementById("counter-descripcion");
 
     let enviando = false;
     let timerId = null;
+    let captchaToken = "";
+
+    window.onCaptchaOk = (token) => {
+      captchaToken = token || "";
+      if (captchaToken) captchaBox.classList.remove("invalid");
+    };
+
+    window.onCaptchaReset = () => {
+      captchaToken = "";
+    };
+
+    function obtenerTokenCaptcha() {
+      const widgetToken = window.turnstile?.getResponse?.("#turnstile-widget") || "";
+      const inputToken = new FormData(form).get("cf-turnstile-response");
+      return String(widgetToken || inputToken || captchaToken || "").trim();
+    }
+
+    function resetearCaptcha() {
+      captchaToken = "";
+      try {
+        window.turnstile?.reset?.("#turnstile-widget");
+      } catch {
+        // Ignora si el widget aún no terminó de cargar
+      }
+    }
 
     function segundosRestantes() {
       const ultimo = Number(localStorage.getItem(COOLDOWN_STORAGE_KEY) || "0");
@@ -528,6 +570,8 @@
     btnLimpiar.addEventListener("click", () => {
       form.reset();
       consentBox.classList.remove("invalid");
+      captchaBox.classList.remove("invalid");
+      resetearCaptcha();
       actualizarContador(resumenInput, counterResumen, 70);
       actualizarContador(descripcionInput, counterDescripcion, 750);
       estado.className = "estado";
@@ -559,14 +603,23 @@
         return;
       }
 
-      // Intencionalmente no se envía autorizacionDatos al backend ni a la BD.
+      const tokenActual = obtenerTokenCaptcha();
+      if (!tokenActual) {
+        captchaBox.classList.add("invalid");
+        mostrarEstado("Completa la verificación anti-bot (CAPTCHA) antes de enviar el caso.", "err");
+        return;
+      }
+      captchaBox.classList.remove("invalid");
+
+      // Intencionalmente no se envía autorizacionDatos ni se guarda captchaToken en BD.
       const payload = {
         nombreCompleto: form.nombreCompleto.value.trim(),
         correoCorporativo: form.correoCorporativo.value.trim(),
         area: form.area.value.trim(),
         telefono: form.telefono.value.trim(),
         resumenFalla: form.resumenFalla.value.trim().slice(0, 70),
-        descripcionProblema: form.descripcionProblema.value.trim().slice(0, 750)
+        descripcionProblema: form.descripcionProblema.value.trim().slice(0, 750),
+        captchaToken: tokenActual
       };
 
       enviando = true;
@@ -587,8 +640,11 @@
         localStorage.setItem(COOLDOWN_STORAGE_KEY, String(Date.now()));
         form.reset();
         consentBox.classList.remove("invalid");
+        captchaBox.classList.remove("invalid");
+        resetearCaptcha();
         actualizarContador(resumenInput, counterResumen, 70);
         actualizarContador(descripcionInput, counterDescripcion, 750);
+
         if (data.codigo) {
           casoNumero.textContent = data.codigo;
           casoBox.hidden = false;
@@ -597,6 +653,7 @@
           mostrarEstado("¡Tu solicitud ha sido recibida! Nuestro equipo de soporte ya tiene tu reporte en cola y se comunicará contigo por correo o teléfono a la brevedad. Guarda la hora de este envío como tu referencia temporal.", "ok");
         }
       } catch (err) {
+        resetearCaptcha();
         mostrarEstado(`No se pudo enviar el caso: ${err.message}`, "err");
       } finally {
         enviando = false;
