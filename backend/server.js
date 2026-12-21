@@ -7,11 +7,7 @@ import XLSX from "xlsx";
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// ---------- Acceso al dashboard ----------
-// Variables de entorno en Render:
-//   DASH_USUARIOS        -> JSON con usuario y clave, ej.: {"ana":"clave-larga-1","luis":"clave-larga-2"}
-//   SESSION_SECRET       -> texto largo y aleatorio con el que se firman las sesiones
-//   TURNSTILE_SECRET_KEY -> clave secreta de Cloudflare Turnstile para validar login y envíos
+
 app.set("trust proxy", 1);
 
 function cargarUsuarios() {
@@ -87,7 +83,7 @@ function requerirSesion(req, res, next) {
   next();
 }
 
-// Límite de intentos fallidos por IP (en memoria)
+
 const fallosPorIp = new Map();
 const VENTANA_MS = 15 * 60 * 1000;
 const MAX_FALLOS = 8;
@@ -161,7 +157,7 @@ await pool.query(`
   )
 `);
 
-// Columnas de gestión del caso. No borra datos: solo agrega lo que falte.
+
 await pool.query(`
   ALTER TABLE respuestas
     ADD COLUMN IF NOT EXISTS estado TEXT NOT NULL DEFAULT 'Abierto',
@@ -172,7 +168,7 @@ await pool.query(`
     ADD COLUMN IF NOT EXISTS solucion TEXT NOT NULL DEFAULT ''
 `);
 
-// Consecutivo de caso: número correlativo único para dar seguimiento (CASO-0001, CASO-0002...).
+
 await pool.query(`
   CREATE SEQUENCE IF NOT EXISTS respuestas_consecutivo_seq;
   ALTER TABLE respuestas ADD COLUMN IF NOT EXISTS consecutivo INTEGER;
@@ -250,7 +246,7 @@ const MAX_CLASIFICACION = 120;
 const MAX_SOLUCION = 1500;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Copia en memoria: las lecturas no tocan Neon
+
 let cachePromise = null;
 function obtenerRegistros() {
   if (!cachePromise) {
@@ -267,7 +263,7 @@ function obtenerRegistros() {
 
 app.get("/health", (_req, res) => res.send("ok"));
 
-// Inicio de sesión del dashboard
+
 app.post("/api/login", async (req, res) => {
   if (!USUARIOS.size) {
     return res.status(503).json({ error: "El acceso al dashboard no está configurado en el servidor" });
@@ -353,7 +349,7 @@ app.post("/api/respuestas", async (req, res) => {
   }
 });
 
-// Actualiza estado y clasificación de un caso
+
 app.patch("/api/respuestas/:id", requerirSesion, async (req, res) => {
   const { id } = req.params;
   if (!UUID_RE.test(id)) return res.status(400).json({ error: "ID no válido" });
