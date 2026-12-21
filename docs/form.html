@@ -3,142 +3,380 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Registro de casos — Forms Demo</title>
+  <title>Reportar falla — Contingencia</title>
   <style>
     :root {
-      --bg: #f4f6f9;
-      --card: #ffffff;
+      --bg: #eef2f6;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
       --text: #0f172a;
-      --muted: #64748b;
-      --border: #dbe2ea;
+      --muted: #475569;
+      --border: #cbd5e1;
       --accent: #0f4c81;
-      --accent-hover: #0b3961;
+      --accent-hover: #09355c;
+      --ring: rgba(15, 76, 129, 0.18);
       --ok-bg: #ecfdf5;
       --ok-text: #065f46;
       --err-bg: #fef2f2;
       --err-text: #991b1b;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at top, #f8fafc 0%, var(--bg) 100%);
       color: var(--text);
-      display: grid;
-      place-items: center;
       min-height: 100vh;
-      padding: 24px;
+      padding: 32px 18px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
     }
+
     .card {
       width: 100%;
-      max-width: 520px;
-      background: var(--card);
+      max-width: 680px;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 28px;
-      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+      border-radius: 16px;
+      padding: 30px;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.07);
     }
-    h1 { margin: 0 0 6px; font-size: 1.4rem; }
-    .sub { margin: 0 0 20px; color: var(--muted); font-size: 0.92rem; }
-    .field { margin-bottom: 14px; }
-    label { display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 6px; }
-    input, select, textarea {
+
+    .header {
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      background: #e6f0f8;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.55rem;
+      line-height: 1.2;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    label {
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+
+    .counter {
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .counter.warn {
+      color: #b45309;
+      font-weight: 600;
+    }
+
+    input,
+    select,
+    textarea {
       width: 100%;
-      padding: 10px 12px;
+      padding: 11px 13px;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       font-size: 0.95rem;
       font-family: inherit;
-      background: #fff;
+      color: var(--text);
+      background: var(--surface-soft);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
     }
-    input:focus, select:focus, textarea:focus {
-      outline: 2px solid rgba(15, 76, 129, 0.2);
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      outline: none;
+      background: var(--surface);
       border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--ring);
     }
-    textarea { min-height: 96px; resize: vertical; }
+
+    textarea {
+      min-height: 140px;
+      resize: vertical;
+      line-height: 1.45;
+    }
+
     .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    .btn-group {
       display: flex;
       gap: 10px;
       align-items: center;
-      margin-top: 18px;
     }
+
     button {
       background: var(--accent);
-      color: #fff;
+      color: #ffffff;
       border: 0;
-      border-radius: 8px;
-      padding: 11px 18px;
+      border-radius: 10px;
+      padding: 12px 20px;
+      font-size: 0.95rem;
       font-weight: 600;
       cursor: pointer;
+      transition: background 0.15s ease;
     }
+
     button:hover { background: var(--accent-hover); }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
-    .link { color: var(--accent); text-decoration: none; font-size: 0.9rem; font-weight: 600; }
+    button:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-soft);
+      color: var(--text);
+    }
+
+    .link {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+
+    .link:hover { text-decoration: underline; }
+
     .estado {
-      margin-top: 16px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 0.9rem;
+      margin-top: 18px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 0.92rem;
       display: none;
     }
-    .estado.ok { display: block; background: var(--ok-bg); color: var(--ok-text); }
-    .estado.err { display: block; background: var(--err-bg); color: var(--err-text); }
+
+    .estado.ok {
+      display: block;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border: 1px solid #a7f3d0;
+    }
+
+    .estado.err {
+      display: block;
+      background: var(--err-bg);
+      color: var(--err-text);
+      border: 1px solid #fecaca;
+    }
+
+    @media (max-width: 600px) {
+      .card { padding: 20px; }
+      .grid-2 { grid-template-columns: 1fr; gap: 0; }
+    }
   </style>
 </head>
 <body>
   <main class="card">
-    <h1>Nuevo registro</h1>
-    <p class="sub">Envía datos a la API local para clasificarlos en el dashboard.</p>
+    <header class="header">
+      <span class="eyebrow">Mesa de contingencia</span>
+      <h1>Registro de falla</h1>
+      <p class="subtitle">Completa los datos del incidente para clasificarlo y darle seguimiento en el dashboard.</p>
+    </header>
 
-    <form id="form-demo">
-      <div class="field">
-        <label for="nombre">Nombre</label>
-        <input id="nombre" name="nombre" type="text" required placeholder="Ej. Santiago" />
+    <form id="form-falla" novalidate>
+      <div class="grid-2">
+        <div class="field">
+          <label for="nombreCompleto">Nombre Completo</label>
+          <input
+            id="nombreCompleto"
+            name="nombreCompleto"
+            type="text"
+            required
+            maxlength="120"
+            placeholder="Ej. Laura Gómez"
+          />
+        </div>
+
+        <div class="field">
+          <label for="correoCorporativo">Correo Corporativo</label>
+          <input
+            id="correoCorporativo"
+            name="correoCorporativo"
+            type="email"
+            required
+            maxlength="150"
+            placeholder="nombre@empresa.com"
+          />
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="area">Área</label>
+          <select id="area" name="area" required>
+            <option value="" selected disabled>Selecciona un área</option>
+            <option value="Operaciones">Operaciones</option>
+            <option value="Soporte TI">Soporte TI</option>
+            <option value="Ventas">Ventas</option>
+            <option value="Administración">Administración</option>
+            <option value="Producto">Producto</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="telefono">Teléfono</label>
+          <input
+            id="telefono"
+            name="telefono"
+            type="tel"
+            required
+            maxlength="25"
+            placeholder="Ej. +57 300 123 4567"
+          />
+        </div>
       </div>
 
       <div class="field">
-        <label for="categoria">Categoría</label>
-        <select id="categoria" name="categoria" required>
-          <option value="Soporte">Soporte</option>
-          <option value="Ventas">Ventas</option>
-          <option value="Técnico">Técnico</option>
-          <option value="General">General</option>
-        </select>
+        <div class="label-row">
+          <label for="resumenFalla">Resumen de la falla</label>
+          <span id="counter-resumen" class="counter">0 / 70</span>
+        </div>
+        <input
+          id="resumenFalla"
+          name="resumenFalla"
+          type="text"
+          required
+          maxlength="70"
+          placeholder="Ej. Error 502 al consultar órdenes en facturación"
+        />
       </div>
 
       <div class="field">
-        <label for="detalle">Detalle</label>
-        <textarea id="detalle" name="detalle" placeholder="Describe el caso o solicitud..."></textarea>
+        <div class="label-row">
+          <label for="descripcionProblema">Descripción detallada del problema</label>
+          <span id="counter-descripcion" class="counter">0 / 750</span>
+        </div>
+        <textarea
+          id="descripcionProblema"
+          name="descripcionProblema"
+          required
+          maxlength="750"
+          placeholder="Indica qué estabas haciendo, mensaje de error exacto, usuarios afectados y pasos para reproducir..."
+        ></textarea>
       </div>
 
       <div class="actions">
-        <button id="btn-enviar" type="submit">Guardar caso</button>
-        <a class="link" href="./dashboard.html">Ver dashboard →</a>
+        <div class="btn-group">
+          <button id="btn-enviar" type="submit">Enviar caso</button>
+          <button id="btn-limpiar" type="button" class="btn-secondary">Limpiar</button>
+        </div>
+        <a class="link" href="./dashboard.html">Ir al dashboard →</a>
       </div>
     </form>
 
-    <div id="estado" class="estado" role="status"></div>
+    <div id="estado" class="estado" role="status" aria-live="polite"></div>
   </main>
 
+  <script src="./config.js"></script>
   <script>
-    const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
-  ? "http://127.0.0.1:3000"
-  : "https://dashboard-node-ohy0.onrender.com"; // cámbialo cuando Render te dé la URL
-    const form = document.getElementById("form-demo");
-    const btn = document.getElementById("btn-enviar");
+    const API_URL = window.APP_CONFIG?.API_URL || "http://127.0.0.1:3000";
+
+    const form = document.getElementById("form-falla");
+    const btnEnviar = document.getElementById("btn-enviar");
+    const btnLimpiar = document.getElementById("btn-limpiar");
     const estado = document.getElementById("estado");
+
+    const resumenInput = document.getElementById("resumenFalla");
+    const descripcionInput = document.getElementById("descripcionProblema");
+    const counterResumen = document.getElementById("counter-resumen");
+    const counterDescripcion = document.getElementById("counter-descripcion");
+
+    function actualizarContador(input, el, max) {
+      const len = input.value.length;
+      el.textContent = `${len} / ${max}`;
+      el.classList.toggle("warn", len >= Math.floor(max * 0.85));
+    }
 
     function mostrarEstado(mensaje, tipo) {
       estado.textContent = mensaje;
       estado.className = `estado ${tipo}`;
     }
 
+    resumenInput.addEventListener("input", () => actualizarContador(resumenInput, counterResumen, 70));
+    descripcionInput.addEventListener("input", () => actualizarContador(descripcionInput, counterDescripcion, 750));
+
+    btnLimpiar.addEventListener("click", () => {
+      form.reset();
+      actualizarContador(resumenInput, counterResumen, 70);
+      actualizarContador(descripcionInput, counterDescripcion, 750);
+      estado.className = "estado";
+      estado.textContent = "";
+    });
+
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      btn.disabled = true;
-      mostrarEstado("Enviando...", "ok");
 
-      const payload = Object.fromEntries(new FormData(form).entries());
+      if (!form.checkValidity()) {
+        form.reportValidity();
+        return;
+      }
+
+      const payload = {
+        nombreCompleto: form.nombreCompleto.value.trim(),
+        correoCorporativo: form.correoCorporativo.value.trim(),
+        area: form.area.value.trim(),
+        telefono: form.telefono.value.trim(),
+        resumenFalla: form.resumenFalla.value.trim().slice(0, 70),
+        descripcionProblema: form.descripcionProblema.value.trim().slice(0, 750)
+      };
+
+      btnEnviar.disabled = true;
+      mostrarEstado("Enviando caso...", "ok");
 
       try {
         const res = await fetch(`${API_URL}/api/respuestas`, {
@@ -146,15 +384,18 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Error HTTP ${res.status}`);
 
         form.reset();
-        mostrarEstado(`Guardado con ID ${data.id.slice(0, 8)} en "${data.categoria}".`, "ok");
+        actualizarContador(resumenInput, counterResumen, 70);
+        actualizarContador(descripcionInput, counterDescripcion, 750);
+        mostrarEstado(`Caso registrado correctamente en el área ${payload.area}.`, "ok");
       } catch (err) {
-        mostrarEstado(`No se pudo guardar: ${err.message}`, "err");
+        mostrarEstado(`No se pudo enviar el caso: ${err.message}`, "err");
       } finally {
-        btn.disabled = false;
+        btnEnviar.disabled = false;
       }
     });
   </script>
