@@ -399,8 +399,10 @@ app.post("/api/consulta", async (req, res) => {
     return res.status(400).json({ error: "Ingresa tu número de caso (por ejemplo CASO-0012) y tu correo." });
   }
 
-  const errorCaptcha = await validarCaptcha(body, ip);
-  if (errorCaptcha) return res.status(400).json({ error: errorCaptcha });
+  const captchaOk = await verificarTurnstile(body.captchaToken, ip);
+  if (!captchaOk) {
+    return res.status(400).json({ error: "Verificación anti-bot inválida o expirada" });
+  }
 
   try {
     const numero = parseInt(digitos[0], 10);
