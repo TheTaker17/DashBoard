@@ -245,6 +245,39 @@
       color: var(--text);
     }
 
+    .btn-consultar-destacado {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border-radius: 10px;
+  border: 1.5px solid var(--accent);
+  background: linear-gradient(180deg, #f2f7fc 0%, #e6f0f8 100%);
+  color: var(--accent);
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgba(15, 76, 129, 0.14);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.btn-consultar-destacado:hover {
+  background: var(--accent);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(15, 76, 129, 0.24);
+}
+
+.btn-consultar-destacado:active {
+  transform: translateY(0);
+}
+
+.btn-consultar-destacado:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
     .estado {
       margin-top: 18px;
       padding: 12px 14px;
@@ -432,8 +465,13 @@
       <div class="actions">
         <div class="btn-group">
           <button id="btn-enviar" type="submit">Enviar caso</button>
-          <button id="btn-limpiar" type="button" class="btn-secondary">Limpiar</button>
+          <button id="btn-limpiar" type="button" class="btn-secondary">Limpiar</button>          
         </div>
+
+        <a id="btn-consultar-caso" href="./consulta.html" class="btn-consultar-destacado">
+          <span aria-hidden="true">↗</span> Consultar estado del caso
+        </a>
+        
         <span id="cooldown-note" class="cooldown-note" aria-live="polite"></span>
       </div>
     </form>

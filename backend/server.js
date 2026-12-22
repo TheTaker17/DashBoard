@@ -357,6 +357,73 @@ app.post("/api/respuestas", async (req, res) => {
   }
 });
 
+// ---------- Consulta pública del caso por parte del usuario ----------
+// Se exige número de caso Y el correo con el que se reportó (los números son consecutivos y
+// fáciles de adivinar, el correo evita que alguien recorra casos ajenos).
+// Solo se devuelven tres datos: número de caso, estado y solución (si existe).
+// Nunca: nombre, correo, teléfono, área, resumen ni descripción.
+
+function crearLimitador(max, ventanaMs) {
+  const mapa = new Map();
+  return {
+    bloqueada(ip) {
+      const f = mapa.get(ip);
+      if (!f) return false;
+      if (Date.now() - f.desde > ventanaMs) {
+        mapa.delete(ip);
+        return false;
+      }
+      return f.n >= max;
+    },
+    fallo(ip) {
+      const f = mapa.get(ip);
+      if (!f || Date.now() - f.desde > ventanaMs) mapa.set(ip, { n: 1, desde: Date.now() });
+      else f.n++;
+    }
+  };
+}
+const limiteConsultas = crearLimitador(10, 15 * 60 * 1000);
+
+app.post("/api/consulta", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const body = req.body ?? {};
+  const ip = req.ip;
+
+  if (limiteConsultas.bloqueada(ip)) {
+    return res.status(429).json({ error: "Demasiados intentos sin coincidencia. Espera unos minutos e intenta de nuevo." });
+  }
+
+  const digitos = String(body.caso ?? "").match(/\d+/);
+  const correo = String(body.correo ?? "").trim().toLowerCase();
+  if (!digitos || digitos[0].length > 9 || !correo || correo.length > 150) {
+    return res.status(400).json({ error: "Ingresa tu número de caso (por ejemplo CASO-0012) y tu correo." });
+  }
+
+  const errorCaptcha = await validarCaptcha(body, ip);
+  if (errorCaptcha) return res.status(400).json({ error: errorCaptcha });
+
+  try {
+    const numero = parseInt(digitos[0], 10);
+    // Se busca en la copia en memoria: no consume la base de datos
+    const registros = await obtenerRegistros();
+    const caso = registros.find((r) => r.consecutivo === numero);
+
+    if (!caso || String(caso.correoCorporativo).trim().toLowerCase() !== correo) {
+      limiteConsultas.fallo(ip);
+      return res.status(404).json({ error: "No encontramos un caso con ese número y correo. Verifica los datos e intenta de nuevo." });
+    }
+
+    res.json({
+      codigo: caso.codigo,
+      estado: caso.estado === "Cerrado" ? "Cerrado" : "Abierto",
+      solucion: caso.solucion || ""
+    });
+  } catch (err) {
+    console.error("Error en consulta:", err);
+    res.status(500).json({ error: "No se pudo consultar el caso en este momento. Intenta de nuevo." });
+  }
+});
+
 app.patch("/api/respuestas/:id", requerirSesion, async (req, res) => {
   const id = String(req.params.id ?? "").trim();
   if (!UUID_RE.test(id)) return res.status(400).json({ error: "ID no válido" });

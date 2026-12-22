@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Consultar mi caso — Contingencia</title>
+  <style>
+    :root {
+      --bg: #eef2f6;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --accent: #0f4c81;
+      --accent-hover: #09355c;
+      --ring: rgba(15, 76, 129, 0.18);
+      --ok-bg: #ecfdf5;
+      --ok-text: #065f46;
+      --err-bg: #fef2f2;
+      --err-text: #991b1b;
+      --abierto: #b45309;
+      --abierto-bg: #fef3c7;
+      --cerrado: #15803d;
+      --cerrado-bg: #dcfce7;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #f8fafc 0%, var(--bg) 100%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 32px 18px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 620px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 30px;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.07);
+    }
+
+    .header {
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    h1 { margin: 0 0 6px; font-size: 1.55rem; line-height: 1.2; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 0.94rem; }
+
+    .field { margin-bottom: 16px; }
+    label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 0.9rem; }
+
+    input[type="text"],
+    input[type="email"] {
+      width: 100%;
+      padding: 11px 13px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      color: var(--text);
+      background: var(--surface-soft);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    input:focus {
+      outline: none;
+      background: var(--surface);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--ring);
+    }
+
+    .captcha-box {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      min-height: 88px;
+      justify-content: center;
+    }
+    .captcha-box.invalid {
+      border-color: #dc2626;
+      background: var(--err-bg);
+    }
+    .captcha-ayuda { font-size: 0.85rem; color: var(--err-text); }
+    .captcha-ayuda:empty { display: none; }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    button {
+      background: var(--accent);
+      color: #ffffff;
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 20px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { background: var(--surface-soft); color: var(--text); }
+
+    .link { color: var(--accent); text-decoration: none; font-size: 0.9rem; font-weight: 600; }
+    .link:hover { text-decoration: underline; }
+
+    .estado {
+      margin-top: 18px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      display: none;
+    }
+    .estado.ok { display: block; background: var(--ok-bg); color: var(--ok-text); border: 1px solid #a7f3d0; }
+    .estado.err { display: block; background: var(--err-bg); color: var(--err-text); border: 1px solid #fecaca; }
+
+    .resultado {
+      margin-top: 22px;
+      padding: 20px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface-soft);
+    }
+    .res-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .res-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .res-codigo {
+      font-size: 1.7rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+    .badge::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .badge.abierto { color: var(--abierto); background: var(--abierto-bg); }
+    .badge.cerrado { color: var(--cerrado); background: var(--cerrado-bg); }
+
+    .res-mensaje { margin: 14px 0 0; font-size: 0.93rem; color: var(--muted); }
+
+    .res-solucion {
+      margin-top: 18px;
+      padding: 14px;
+      border: 1px solid #a7f3d0;
+      border-radius: 10px;
+      background: var(--ok-bg);
+    }
+    .res-solucion p {
+      margin: 6px 0 0;
+      font-size: 0.93rem;
+      color: var(--ok-text);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    #btn-otro { margin-top: 18px; }
+
+    @media (max-width: 600px) {
+      .card { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <header class="header">
+      <h1>Consulta tu caso</h1>
+      <p class="subtitle">Ingresa tu número de caso y el correo con el que reportaste la falla.</p>
+    </header>
+
+    <form id="form-consulta" novalidate>
+      <div class="field">
+        <label for="caso">Número de caso</label>
+        <input id="caso" name="caso" type="text" required maxlength="20" placeholder="Ej. CASO-0012" autocomplete="off" />
+      </div>
+
+      <div class="field">
+        <label for="correo">Correo con el que reportaste</label>
+        <input id="correo" name="correo" type="email" required maxlength="150" placeholder="nombre@empresa.com" autocomplete="email" />
+      </div>
+
+      <div id="captcha-box" class="captcha-box">
+        <div id="turnstile-widget"></div>
+        <div id="captcha-ayuda" class="captcha-ayuda" role="alert"></div>
+      </div>
+
+      <div class="actions">
+        <button id="btn-consultar" type="submit">Consultar</button>
+        <a class="link" href="./form.html">Reportar una falla</a>
+      </div>
+    </form>
+
+    <div id="estado" class="estado" role="status" aria-live="polite"></div>
+
+    <section id="resultado" class="resultado" aria-live="polite" hidden>
+      <div class="res-top">
+        <div>
+          <div class="res-label">Número de caso</div>
+          <div id="res-codigo" class="res-codigo"></div>
+        </div>
+        <span id="res-estado" class="badge"></span>
+      </div>
+
+      <p id="res-mensaje" class="res-mensaje"></p>
+
+      <div id="res-solucion-box" class="res-solucion" hidden>
+        <div class="res-label">Respuesta del equipo de soporte</div>
+        <p id="res-solucion"></p>
+      </div>
+
+      <button id="btn-otro" type="button" class="btn-secondary">Consultar otro caso</button>
+    </section>
+  </main>
+
+  <script>
+    const API_URL = ["localhost", "127.0.0.1", ""].includes(location.hostname)
+      ? "http://127.0.0.1:3000"
+      : "https://dashboard-node-ohy0.onrender.com";
+
+    // Site Key pública de Cloudflare Turnstile (vacío = desactivado)
+    const TURNSTILE_SITEKEY = "0x4AAAAAAG6vwWnaTrEx5PqY";
+
+    const form = document.getElementById("form-consulta");
+    const casoInput = document.getElementById("caso");
+    const correoInput = document.getElementById("correo");
+    const btnConsultar = document.getElementById("btn-consultar");
+    const estado = document.getElementById("estado");
+    const resultado = document.getElementById("resultado");
+    const btnOtro = document.getElementById("btn-otro");
+
+    const captchaBox = document.getElementById("captcha-box");
+    const captchaAyuda = document.getElementById("captcha-ayuda");
+    const turnstileEl = document.getElementById("turnstile-widget");
+    let captchaWidgetId = null;
+    let captchaToken = "";
+
+    function iniciarCaptcha() {
+      if (!TURNSTILE_SITEKEY || captchaWidgetId !== null || !window.turnstile?.render) return;
+      captchaWidgetId = window.turnstile.render(turnstileEl, {
+        sitekey: TURNSTILE_SITEKEY,
+        theme: "light",
+        language: "es",
+        "refresh-expired": "auto",
+        callback: (token) => {
+          captchaToken = String(token || "").trim();
+          captchaBox.classList.remove("invalid");
+          captchaAyuda.textContent = "";
+        },
+        "expired-callback": () => {
+          captchaToken = "";
+        },
+        "error-callback": () => {
+          captchaToken = "";
+          captchaAyuda.textContent = "No se pudo completar la verificación. Recarga la página e intenta de nuevo.";
+        }
+      });
+    }
+
+    function resetearCaptcha() {
+      captchaToken = "";
+      try {
+        if (captchaWidgetId !== null && window.turnstile?.reset) {
+          window.turnstile.reset(captchaWidgetId);
+        }
+      } catch {
+        // Ignora si el widget aún no terminó de montar
+      }
+    }
+
+    window.onTurnstileListo = iniciarCaptcha;
+    window.captchaFalloCarga = () => {
+      captchaAyuda.textContent = "No se pudo cargar la verificación de seguridad. Revisa tu conexión o recarga la página.";
+    };
+
+    if (!TURNSTILE_SITEKEY) {
+      captchaBox.hidden = true;
+    } else {
+      const waitTurnstile = setInterval(() => {
+        if (window.turnstile?.render) {
+          clearInterval(waitTurnstile);
+          iniciarCaptcha();
+        }
+      }, 150);
+      setTimeout(() => {
+        clearInterval(waitTurnstile);
+        if (captchaWidgetId === null) window.captchaFalloCarga();
+      }, 12000);
+    }
+
+    function mostrarEstado(mensaje, tipo) {
+      estado.textContent = mensaje;
+      estado.className = `estado ${tipo}`;
+    }
+
+    function limpiarEstado() {
+      estado.textContent = "";
+      estado.className = "estado";
+    }
+
+    const casoEnUrl = new URLSearchParams(location.search).get("caso");
+    if (casoEnUrl) casoInput.value = casoEnUrl.slice(0, 20);
+
+    function mostrarResultado(d) {
+      const cerrado = d.estado === "Cerrado";
+
+      document.getElementById("res-codigo").textContent = d.codigo;
+
+      const badge = document.getElementById("res-estado");
+      badge.textContent = cerrado ? "Cerrado" : "Abierto";
+      badge.className = `badge ${cerrado ? "cerrado" : "abierto"}`;
+
+      document.getElementById("res-mensaje").textContent = cerrado
+        ? "El equipo de soporte dio por cerrado tu caso."
+        : "Tu caso está registrado y el equipo de soporte lo está atendiendo. Si necesitan más información, te contactarán por correo o teléfono.";
+
+      const solucionBox = document.getElementById("res-solucion-box");
+      if (d.solucion) {
+        document.getElementById("res-solucion").textContent = d.solucion;
+        solucionBox.hidden = false;
+      } else {
+        solucionBox.hidden = true;
+      }
+
+      form.hidden = true;
+      resultado.hidden = false;
+      resultado.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
+
+    btnOtro.addEventListener("click", () => {
+      resultado.hidden = true;
+      form.hidden = false;
+      casoInput.value = "";
+      correoInput.value = "";
+      captchaBox.classList.remove("invalid");
+      captchaAyuda.textContent = "";
+      resetearCaptcha();
+      limpiarEstado();
+      casoInput.focus();
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      limpiarEstado();
+
+      if (!form.checkValidity()) {
+        form.reportValidity();
+        return;
+      }
+
+      const tokenActual =
+        String(
+          (captchaWidgetId !== null ? window.turnstile?.getResponse?.(captchaWidgetId) : "") ||
+          new FormData(form).get("cf-turnstile-response") ||
+          captchaToken ||
+          ""
+        ).trim();
+
+      if (TURNSTILE_SITEKEY && !tokenActual) {
+        captchaBox.classList.add("invalid");
+        captchaAyuda.textContent = "Completa la verificación de seguridad antes de consultar.";
+        mostrarEstado("Completa la verificación de seguridad antes de consultar.", "err");
+        captchaBox.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        return;
+      }
+      captchaBox.classList.remove("invalid");
+
+      btnConsultar.disabled = true;
+      mostrarEstado("Consultando... si el servidor estaba dormido puede tardar hasta un minuto.", "ok");
+
+      try {
+        const res = await fetch(`${API_URL}/api/consulta`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            caso: casoInput.value.trim(),
+            correo: correoInput.value.trim(),
+            captchaToken: tokenActual
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Error HTTP ${res.status}`);
+
+        limpiarEstado();
+        mostrarResultado(data);
+      } catch (err) {
+        mostrarEstado(
+          err instanceof TypeError
+            ? "El servidor no respondió. Espera unos segundos y vuelve a intentar."
+            : err.message,
+          "err"
+        );
+      } finally {
+        resetearCaptcha();
+        btnConsultar.disabled = false;
+      }
+    });
+  </script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileListo" async defer onerror="window.captchaFalloCarga()"></script>
+</body>
+</html>
