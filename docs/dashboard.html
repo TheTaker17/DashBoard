@@ -469,6 +469,10 @@
         <select id="filtro-grupo" aria-label="Filtrar por grupo">
           <option value="">Todos los grupos</option>
         </select>
+        <select id="orden-fecha" aria-label="Ordenar por fecha">
+          <option value="desc" selected>Más recientes primero</option>
+          <option value="asc">Más antiguos primero</option>
+        </select>
         <button id="btn-refrescar" type="button">Actualizar</button>
         <a class="btn-link" id="btn-export" href="#">Exportar .xlsx</a>
         <a class="btn-link primary" href="./form.html">+ Nuevo caso</a>
@@ -705,10 +709,12 @@
     let ultimoPayload = {};
     let grupoActivo = "";
     let paginaActual = 1;
+    let ordenFecha = "desc"; // "desc" = más recientes primero, "asc" = más antiguos primero
     const estadoGuardadoPorFila = new Map();
     let comboActivo = null;
     const menuEl = document.getElementById("combo-menu");
     const filtroGrupoSelect = document.getElementById("filtro-grupo");
+    const ordenFechaSelect = document.getElementById("orden-fecha");
     const pagerTop = document.getElementById("pager-top");
     const pagerBottom = document.getElementById("pager-bottom");
 
@@ -743,7 +749,12 @@
           });
         }
       }
-      lista.sort((a, b) => new Date(b.creadoEn || 0).getTime() - new Date(a.creadoEn || 0).getTime());
+      const dir = ordenFecha === "asc" ? 1 : -1;
+      lista.sort((a, b) => {
+        const diff = new Date(a.creadoEn || 0).getTime() - new Date(b.creadoEn || 0).getTime();
+        if (diff !== 0) return diff * dir;
+        return ((a.consecutivo ?? 0) - (b.consecutivo ?? 0)) * dir;
+      });
       return lista;
     }
 
@@ -1156,6 +1167,12 @@
 
     filtroGrupoSelect.addEventListener("change", () => {
       grupoActivo = filtroGrupoSelect.value;
+      paginaActual = 1;
+      renderizar();
+    });
+
+    ordenFechaSelect.addEventListener("change", () => {
+      ordenFecha = ordenFechaSelect.value === "asc" ? "asc" : "desc";
       paginaActual = 1;
       renderizar();
     });
